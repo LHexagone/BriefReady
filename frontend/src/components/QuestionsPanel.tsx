@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import {
+  ClipboardCheck,
+  Copy,
+  Edit3,
+  Mail,
+  MessageSquare,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import type { EditableQuestion, QuestionPriority } from '../types/brief';
+
+interface QuestionsPanelProps {
+  questions: EditableQuestion[];
+  onToggleQuestion: (id: string) => void;
+  onEditQuestion: (id: string, text: string) => void;
+  onAddQuestion: (text: string, priority: QuestionPriority) => void;
+  onRemoveQuestion: (id: string) => void;
+  onCopyQuestions: (format: 'email' | 'chat') => void;
+  onCopyDraftBrief: () => void;
+}
+
+export function QuestionsPanel({
+  questions,
+  onToggleQuestion,
+  onEditQuestion,
+  onAddQuestion,
+  onRemoveQuestion,
+  onCopyQuestions,
+  onCopyDraftBrief,
+}: QuestionsPanelProps) {
+  const [format, setFormat] = useState<'email' | 'chat'>('email');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [newQText, setNewQText] = useState('');
+  const [newQPriority, setNewQPriority] = useState<QuestionPriority>('P0');
+
+  const selectedCount = questions.filter((q) => q.selected).length;
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newQText.trim();
+    if (!trimmed) return;
+    onAddQuestion(trimmed, newQPriority);
+    setNewQText('');
+    setShowAdd(false);
+  };
+
+  return (
+    <section
+      aria-label="Prioritized client questions"
+      className="panel overflow-hidden"
+    >
+      {/* Header: Email | Chat toggle + Add button */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+          Client Questions (P0 / P1)
+        </h2>
+
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0B0C10] p-[3px]">
+            <button
+              type="button"
+              onClick={() => setFormat('email')}
+              className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
+                format === 'email'
+                  ? 'bg-[#2A2E39] text-[#F1F5F9]'
+                  : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+              }`}
+            >
+              <Mail className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+              Email
+            </button>
+            <button
+              type="button"
+              onClick={() => setFormat('chat')}
+              className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
+                format === 'chat'
+                  ? 'bg-[#2A2E39] text-[#F1F5F9]'
+                  : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+              }`}
+            >
+              <MessageSquare className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+              Chat
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className="btn-secondary !h-[28px] !px-2.5 text-[11px]"
+          >
+            <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+            Add
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2 p-4">
+        {questions.map((q) => {
+          const isCustom = q.id.startsWith('q-custom-');
+          return (
+            <div
+              key={q.id}
+              className="group flex items-start gap-2.5 rounded-[10px] border px-3 py-2.5 transition"
+              style={{
+                backgroundColor: q.selected ? 'var(--bg-card)' : 'transparent',
+                borderColor: q.selected ? 'var(--border-strong)' : 'var(--border-subtle)',
+                opacity: q.selected ? 1 : 0.7,
+              }}
+            >
+              <input
+                type="checkbox"
+                id={`select-${q.id}`}
+                checked={q.selected}
+                onChange={() => onToggleQuestion(q.id)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0B0C10] accent-[#F1F5F9]"
+              />
+
+              <div className="min-w-0 flex-1 text-xs leading-relaxed">
+                {editingId === q.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={q.question}
+                      onChange={(e) => onEditQuestion(q.id, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') setEditingId(null);
+                      }}
+                      className="flex-1 rounded-[6px] border border-[#3E4452] bg-[#0B0C10] px-2 py-1 text-xs text-[#F1F5F9] focus:border-[#6CA4F8] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="btn-secondary !h-[26px] !px-2 text-[11px]"
+                    >
+                      Done
+                    </button>
+                  </div>
+                ) : (
+                  <label htmlFor={`select-${q.id}`} className="block cursor-pointer">
+                    <span
+                      className="mr-1.5 font-mono text-[11px] font-semibold"
+                      style={{
+                        color:
+                          q.priority === 'P0'
+                            ? 'var(--accent-danger)'
+                            : 'var(--text-secondary)',
+                      }}
+                    >
+                      {q.priority}
+                    </span>
+                    <span className={q.selected ? 'text-[#F1F5F9]' : 'text-[#94A3B8]'}>
+                      {q.question}
+                    </span>
+                  </label>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingId(editingId === q.id ? null : q.id)}
+                  aria-label="Edit question"
+                  className="rounded p-1 text-[#565D6D] hover:text-[#F1F5F9]"
+                >
+                  <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                </button>
+                {isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveQuestion(q.id)}
+                    aria-label="Remove question"
+                    className="rounded p-1 text-[#565D6D] hover:text-[#F28B82]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {showAdd && (
+          <form onSubmit={handleAdd} className="flex flex-wrap gap-2 border-t border-[#2A2E39] pt-3 sm:flex-nowrap">
+            <select
+              value={newQPriority}
+              onChange={(e) => setNewQPriority(e.target.value as QuestionPriority)}
+              className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1.5 font-mono text-xs text-[#F1F5F9]"
+            >
+              <option value="P0">P0</option>
+              <option value="P1">P1</option>
+            </select>
+            <input
+              type="text"
+              value={newQText}
+              onChange={(e) => setNewQText(e.target.value)}
+              placeholder="Write a polite follow-up question…"
+              className="min-w-[160px] flex-1 rounded-full border border-[#2A2E39] bg-[#1B1E26] px-3.5 py-1.5 text-xs text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none"
+            />
+            <button type="submit" className="btn-primary !h-[32px]">
+              Add
+            </button>
+          </form>
+        )}
+
+        {/* Bottom action bar matching reference feel */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A2E39] pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={selectedCount === 0}
+              onClick={() => onCopyQuestions(format)}
+              className="btn-primary"
+            >
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              Copy Questions ({format === 'email' ? 'Email' : 'Chat'})
+            </button>
+            <button
+              type="button"
+              onClick={onCopyDraftBrief}
+              className="btn-secondary !h-[36px] px-3.5"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              Copy Brief (MD)
+            </button>
+          </div>
+
+          <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+            {selectedCount} of {questions.length} selected
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+
+interface ConnectorPath {
+  d: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+interface ConnectorOverlayProps {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  activeCardId: string | null;
+  activeKey: string;
+}
+
+/**
+ * Renders the @a_dark 1.5px dashed SVG cubic Bézier curve in #6CA4F8
+ * anchored by 5px solid circular endpoints between the active quote
+ * in the left pane and the clicked card in the right pane.
+ */
+export function ConnectorOverlay({
+  containerRef,
+  activeCardId,
+  activeKey,
+}: ConnectorOverlayProps) {
+  const [curve, setCurve] = useState<ConnectorPath | null>(null);
+
+  useEffect(() => {
+    const compute = () => {
+      const container = containerRef.current;
+      if (!container || !activeCardId) {
+        setCurve(null);
+        return;
+      }
+
+      const sourceEl = container.querySelector('[data-active-highlight="true"]');
+      const targetEl = container.querySelector(`[data-connector-card="${activeCardId}"]`);
+      if (!sourceEl || !targetEl) {
+        setCurve(null);
+        return;
+      }
+
+      const cRect = container.getBoundingClientRect();
+      const sRect = sourceEl.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+
+      const x1 = sRect.right - cRect.left;
+      const y1 = sRect.top + sRect.height / 2 - cRect.top;
+      const x2 = tRect.left - cRect.left;
+      const y2 = tRect.top + Math.min(tRect.height / 2, 28) - cRect.top;
+
+      if (x2 <= x1 + 8) {
+        setCurve(null);
+        return;
+      }
+
+      const dx = Math.max(40, (x2 - x1) * 0.55);
+      const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+      setCurve({ d, x1, y1, x2, y2 });
+    };
+
+    const raf = window.requestAnimationFrame(compute);
+    window.addEventListener('resize', compute);
+    window.addEventListener('scroll', compute, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', compute);
+      window.removeEventListener('scroll', compute, true);
+    };
+  }, [containerRef, activeCardId, activeKey]);
+
+  if (!curve) return null;
+
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-10 hidden h-full w-full lg:block"
+    >
+      <path
+        d={curve.d}
+        fill="none"
+        stroke="#6CA4F8"
+        strokeWidth="1.5"
+        strokeDasharray="4 4"
+      />
+      <circle cx={curve.x1} cy={curve.y1} r="2.5" fill="#6CA4F8" />
+      <circle cx={curve.x2} cy={curve.y2} r="2.5" fill="#6CA4F8" />
+    </svg>
+  );
+}
