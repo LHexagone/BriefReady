@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BriefReady — Round 2 Build Submission &amp; Updated Technical Writeup</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 16mm 15mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    color: #1f2937;
+    line-height: 1.48;
+    font-size: 9.5pt;
+    margin: 0;
+    padding: 0;
+  }
+  .header {
+    border-bottom: 2.5px solid #111827;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+  .title {
+    font-size: 20pt;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 3px 0;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    font-size: 11pt;
+    color: #4b5563;
+    margin: 0;
+    font-weight: 500;
+  }
+  h2 {
+    font-size: 12pt;
+    font-weight: 700;
+    color: #111827;
+    margin: 16px 0 6px 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #d1d5db;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin: 10px 0 4px 0;
+    page-break-after: avoid;
+  }
+  p {
+    margin: 0 0 7px 0;
+  }
+  ul, ol {
+    margin: 0 0 8px 0;
+    padding-left: 18px;
+  }
+  li {
+    margin-bottom: 3px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 12px 0;
+    font-size: 8.8pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background-color: #f1f5f9;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .meta-table td:first-child {
+    width: 28%;
+    font-weight: 700;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+  .code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 8.5pt;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #0f172a;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 7.5pt;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .badge-done {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+  }
+  .badge-changed {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+  }
+  .callout {
+    background: #f8fafc;
+    border-left: 3.5px solid #1e3a8a;
+    padding: 8px 11px;
+    margin: 8px 0 10px 0;
+    font-size: 9pt;
+    page-break-inside: avoid;
+  }
+  .footer {
+    margin-top: 18px;
+    padding-top: 6px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 8pt;
+    color: #64748b;
+    display: flex;
+    justify-content: space-between;
+  }
+  .page-break {
+    page-break-before: always;
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="title">BriefReady: Project Brief Review Tool</div>
+    <div class="subtitle">Round 2 — The Build Submission &amp; Updated Technical Writeup</div>
+  </div>
+
+  <table class="meta-table">
+    <tr><td>Submission Stage</td><td>Round 2: The Build (Working Product, Public Codebase &amp; Updated PDF)</td></tr>
+    <tr><td>Team Members</td><td>Rakshith Naik, Likhith Raghunandan, Lochan C Gowda, Rohan Raja Prashanth</td></tr>
+    <tr><td>Product Format</td><td>Standalone Web App (No login, no database, no external integrations required)</td></tr>
+    <tr><td>Source Repository</td><td>https://github.com/LHexagone/BriefReady (Public)</td></tr>
+    <tr><td>Live Deployment</td><td>Vercel (Frontend) &amp; Render (Backend) — see Round 2 submission form for active URL</td></tr>
+    <tr><td>Core Goal</td><td>Turn unclear client messages into editable project briefs without guessing missing details</td></tr>
+  </table>
+
+  <h2>1. Executive Summary</h2>
+  <p>
+    Most freelance projects start as brief, informal messages over WhatsApp, email, or Slack—almost always missing critical decisions such as page count, content ownership, exact deadline, and definition of done. Standard AI chatbots make this worse by silently inventing plausible-sounding details, turning guesses into accidental promises.
+  </p>
+  <p>
+    In Round 2, we built and shipped <strong>BriefReady</strong>, a standalone, privacy-first web application that separates what a client <em>explicitly stated</em> from what is <em>unclear</em> or <em>missing</em>. Users paste a raw client message and receive a verified split-screen review: every quoted phrase is checked word-for-word against the original text on the backend, unsupported brief fields remain locked to <strong>"To be confirmed,"</strong> vague terms and internal timeline/scope conflicts are flagged, and prioritized follow-up questions are ready to copy back to the client in one click.
+  </p>
+
+  <h2>2. What We Shipped in Round 2</h2>
+  <table>
+    <tr>
+      <th style="width: 24%;">Feature</th>
+      <th style="width: 12%;">Status</th>
+      <th>What Is Working in the Build</th>
+    </tr>
+    <tr>
+      <td><strong>3-Step Accuracy &amp; Verification Pipeline</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Normalizes line breaks and enforces a 10,000-character limit; calls Gemini 2.5 Flash at <span class="code">temperature=0.0</span> with strict Pydantic JSON schema output; runs a custom Python quote matcher (<span class="code">backend/app/verifier.py</span>) that verifies every quote word-for-word and drops unverified claims.</td>
+    </tr>
+    <tr>
+      <td><strong>Verified Proof Trail &amp; Click-to-Highlight</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Backend computes exact <span class="code">(start_index, end_index)</span> offsets for every verified quote. Clicking any review card, vague term, or tension card highlights and auto-scrolls to the exact line in the original client message on the left.</td>
+    </tr>
+    <tr>
+      <td><strong>Authorship Distinction &amp; Inline Brief Editor</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>7-field editable Draft Brief (Project Title, Objective, Confirmed Scope, Timeline, Constraints &amp; Budget, Content &amp; Responsibilities, Definition of Done). Defaults unsupported fields to <em>"To be confirmed"</em> and visually tags user edits and Builder Notes as <strong>Builder-Added</strong> vs. <strong>Client-Stated</strong>.</td>
+    </tr>
+    <tr>
+      <td><strong>Feasibility-Tension &amp; Risk Detection</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Flags vague terms (e.g., <em>"modern"</em>, <em>"quickly"</em>, <em>"ASAP"</em>, <em>"simple"</em>) with surrounding context and detects conflicting or tight expectations inside the same request (e.g., conflicting deadlines or complex scope with an urgent timeline), tagged as <em>Scope Risk</em>, <em>Timeline Risk</em>, or <em>Ownership Risk</em>.</td>
+    </tr>
+    <tr>
+      <td><strong>Deliverables Checklist &amp; P0/P1 Questions</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Separates concrete deliverables into strictly <em>Confirmed</em> (with quote) or <em>To be confirmed</em>. Generates up to 7 polite, prioritized client follow-up questions split into <strong>P0 (Must-Answer)</strong> and <strong>P1 (Good-to-Know)</strong> with checkboxes for selective copying.</td>
+    </tr>
+    <tr>
+      <td><strong>Browser-Side PII Masking &amp; Copy-Ready Replies</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Optional local toggle replaces email addresses and phone numbers with <span class="code">[REDACTED EMAIL]</span> and <span class="code">[REDACTED PHONE]</span> in the browser before sending any text to the backend. One-click copy exports Draft Brief (Markdown / Plain Text) and Client Questions (Polite Email / Short Chat).</td>
+    </tr>
+    <tr>
+      <td><strong>Built-in Sample Messages &amp; Local Demo Mode</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Includes built-in sample client requests for quick testing plus a <span class="code">BRIEFREADY_MOCK_MODE</span> flag in the backend so reviewers can also run the full verification pipeline locally without needing a Gemini API key.</td>
+    </tr>
+    <tr>
+      <td><strong>Privacy, Rate Limiting &amp; Accessibility</strong></td>
+      <td><span class="badge badge-done">Shipped</span></td>
+      <td>Zero database storage and zero logging of pasted message bodies. IP rate limiting (15 requests/minute), strict CORS, server-side-only API key handling, keyboard navigation, and status badges pairing icons with clear text labels (never color alone).</td>
+    </tr>
+  </table>
+
+  <div class="page-break"></div>
+
+  <h2>3. Architecture &amp; Technology Stack</h2>
+  <p>The application uses a decoupled frontend/backend architecture designed for speed, strict type/schema safety, and zero data persistence:</p>
+  <div class="callout">
+    <strong>End-to-End Request Flow:</strong><br>
+    1. User pastes client message (≤10,000 chars) in React 19 frontend → optional client-side regex masking redacts emails &amp; phone numbers.<br>
+    2. Browser sends text over HTTPS to rate-limited FastAPI backend (15 req/min per IP).<br>
+    3. Backend normalizes whitespace, wraps pasted message in clear delimiter boundaries to resist prompt injection, and calls <span class="code">gemini-2.5-flash</span> via <span class="code">google-genai</span> at <span class="code">temperature=0.0</span> with structured JSON schema enforcement.<br>
+    4. Custom Python verifier (<span class="code">backend/app/verifier.py</span>) checks every quoted phrase against the exact original text, computes highlight character offsets, drops unverified claims into the Audit Summary counter, logs feasibility tensions, and locks unsupported fields to <em>"To be confirmed."</em><br>
+    5. Verified JSON renders in the split-screen workspace with click-to-highlight, inline editing, authorship tags, and copy-ready templates.
+  </div>
+
+  <table>
+    <tr>
+      <th style="width: 22%;">Layer</th>
+      <th style="width: 28%;">Technology</th>
+      <th>Role in Round 2 Build</th>
+    </tr>
+    <tr>
+      <td>Frontend</td>
+      <td>React 19, Vite 6, TypeScript</td>
+      <td>Split-screen workspace, inline brief editor, authorship tagging, and shared types matching backend schemas.</td>
+    </tr>
+    <tr>
+      <td>Styling &amp; Icons</td>
+      <td>Tailwind CSS v4, Lucide Icons</td>
+      <td>Responsive layout, high-contrast status badges (icon + label), and clean visual distinction for Builder-Added edits.</td>
+    </tr>
+    <tr>
+      <td>Backend</td>
+      <td>FastAPI, Uvicorn, Pydantic v2, pydantic-settings</td>
+      <td>Strict request/response validation, async API calls, rate limiting (15 req/min), and in-memory-only processing.</td>
+    </tr>
+    <tr>
+      <td>LLM &amp; Extraction</td>
+      <td>Google Gemini Flash (<span class="code">gemini-2.5-flash</span>) via <span class="code">google-genai</span></td>
+      <td>Fast structured JSON extraction at <span class="code">temperature=0.0</span>; API key stays strictly server-side.</td>
+    </tr>
+    <tr>
+      <td>Quote Verifier</td>
+      <td>Custom Python Matcher (<span class="code">verifier.py</span>)</td>
+      <td>Guarantees every displayed quote exists word-for-word in the original text and provides exact highlight offsets.</td>
+    </tr>
+    <tr>
+      <td>Testing</td>
+      <td>pytest (backend), Vitest (frontend)</td>
+      <td>Automated tests covering quote verification, tension tagging, schema validation, and frontend interactions.</td>
+    </tr>
+    <tr>
+      <td>Deployment</td>
+      <td>Vercel (frontend) &amp; Render (backend)</td>
+      <td>Live web deployment configured via <span class="code">render.yaml</span> and Vite build pipeline.</td>
+    </tr>
+  </table>
+
+  <h2>4. What Changed From Round 1 &amp; Why</h2>
+  <table>
+    <tr>
+      <th style="width: 28%;">Area</th>
+      <th style="width: 14%;">Type</th>
+      <th>Explanation</th>
+    </tr>
+    <tr>
+      <td><strong>Model &amp; SDK Specification</strong></td>
+      <td><span class="badge badge-changed">Refined</span></td>
+      <td>Standardized on <span class="code">gemini-2.5-flash</span> using the official <span class="code">google-genai</span> SDK with configurable <span class="code">GEMINI_MODEL</span> and <span class="code">temperature=0.0</span> for deterministic structured JSON extraction.</td>
+    </tr>
+    <tr>
+      <td><strong>Frontend Tooling</strong></td>
+      <td><span class="badge badge-changed">Refined</span></td>
+      <td>Upgraded from the Round 1 baseline to <strong>Vite 6</strong> and <strong>Tailwind CSS v4</strong> with <strong>Vitest</strong> for faster builds and automated frontend component testing.</td>
+    </tr>
+    <tr>
+      <td><strong>Local Demo Mode</strong></td>
+      <td><span class="badge badge-done">Added</span></td>
+      <td>Added <span class="code">BRIEFREADY_MOCK_MODE</span> so judges and developers can test the complete UI, verifier, and export workflow offline without configuring an API key.</td>
+    </tr>
+  </table>
+
+  <h2>5. Known Limitations (What Does Not Work Yet)</h2>
+  <ul>
+    <li><strong>Single-message input only:</strong> BriefReady currently analyzes one pasted text block at a time (≤10,000 characters). Direct PDF/DOCX/image upload and multi-turn email thread parsing are not yet implemented.</li>
+    <li><strong>No session persistence or shareable links:</strong> Because there is no database by design for privacy, refreshing the browser clears inline edits unless the user copies them out first.</li>
+    <li><strong>Render free-tier cold start:</strong> If the backend has been idle, the first analysis request may take longer while the Render instance wakes up.</li>
+    <li><strong>English-first vague-term detection:</strong> Vague-word and tension heuristics are tuned for English client messages; non-English or mixed-language messages may have reduced accuracy.</li>
+    <li><strong>In-memory rate limiting:</strong> The 15 req/min IP rate limit resets on server restart and is scoped per running instance.</li>
+  </ul>
+
+  <h2>6. Our Three Major Improvements for Round 3</h2>
+  <p>We commit to delivering these exact three product-depth improvements in Round 3:</p>
+  <ol>
+    <li><strong>Multi-Document &amp; Thread Ingestion (PDF / DOCX / Multi-Message Parsing):</strong> Allow users to upload client PDFs, Word documents, or pasted multi-message email/WhatsApp threads. The backend will extract text while preserving speaker and message attribution so every verified quote links back to both the exact wording and its source message/page, catching contradictions across multiple messages.</li>
+    <li><strong>Interactive Conflict Resolution &amp; Scope Lock Workflow:</strong> Add a guided resolution panel for every Feasibility Tension and <em>"To be confirmed"</em> item. Users will be able to paste a client's reply to re-run a targeted diff/verification pass that automatically updates resolved fields, promotes confirmed deliverables, and preserves a clear Client-Stated vs. Builder-Added change history before exporting a final scope-locked brief.</li>
+    <li><strong>Exportable Client-Ready Documents &amp; Local Session History:</strong> Add direct one-click export to formatted PDF and downloadable Markdown/HTML briefs with a full Proof Trail appendix, plus optional <em>client-side-only</em> (browser <span class="code">localStorage</span>) draft history so freelancers can pause, resume, and compare brief revisions without storing any client data on a server.</li>
+  </ol>
+
+  <h2>7. Team Contributions &amp; Disclosures</h2>
+  <table>
+    <tr>
+      <th style="width: 24%;">Team Member</th>
+      <th style="width: 26%;">Role &amp; Ownership (25% Each)</th>
+      <th>Round 2 Deliverables</th>
+    </tr>
+    <tr>
+      <td><strong>Rakshith Naik</strong></td>
+      <td>Backend &amp; Quote Verification</td>
+      <td>FastAPI server, Pydantic schemas, Gemini extraction prompt, <span class="code">verifier.py</span> offset matcher, tension rules, rate limiting, and backend security.</td>
+    </tr>
+    <tr>
+      <td><strong>Likhith Raghunandan</strong></td>
+      <td>Frontend Workspace &amp; Highlighting</td>
+      <td>Split-screen workspace, paste box, sample messages, click-to-highlight auto-scroll viewer, browser-side PII toggle, and keyboard accessibility.</td>
+    </tr>
+    <tr>
+      <td><strong>Lochan C Gowda</strong></td>
+      <td>Brief Editor, Checklist &amp; Export</td>
+      <td>7-field inline brief editor, Client-Stated vs. Builder-Added tags, deliverables checklist locks, P0/P1 question picker, and copy templates.</td>
+    </tr>
+    <tr>
+      <td><strong>Rohan Raja Prashanth</strong></td>
+      <td>Research, QA &amp; Deployment</td>
+      <td>Automated test suites (<span class="code">pytest</span> / <span class="code">vitest</span>), Render/Vercel deployment setup, documentation, and Round 2 submission materials.</td>
+    </tr>
+  </table>
+  <p style="font-size: 8.6pt; color: #475569; margin-top: 6px;">
+    <strong>Tool &amp; AI Disclosure:</strong> Built with React 19, Vite 6, TypeScript, Tailwind CSS v4, Lucide Icons, Vitest, FastAPI, Uvicorn, Pydantic v2, <span class="code">pydantic-settings</span>, <span class="code">google-genai</span> (<span class="code">gemini-2.5-flash</span>), <span class="code">httpx</span>, and <span class="code">pytest</span>. Developed with AI coding assistance alongside the BriefReady team's Round 1 Plan &amp; Technical Writeup. All client messages are processed strictly in memory per request with zero database persistence and zero logging of message bodies.
+  </p>
+
+  <div class="footer">
+    <span>BriefReady — Round 2: The Build</span>
+    <span>CodeWarriors India 2026</span>
+  </div>
+
+</body>
+</html>

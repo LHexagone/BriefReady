@@ -15,10 +15,11 @@ from app.schemas import (
     RawFeasibilityTension,
     RawRequirement,
     RawVagueTerm,
+    SourceSegment,
 )
 
 SYSTEM_INSTRUCTION = """You are BriefReady, a strict project brief reviewer for freelancers and small dev teams.
-Your job is to extract structured facts from an informal client message WITHOUT guessing missing details.
+Your job is to extract structured facts from an informal client message, multi-message thread, or uploaded document WITHOUT guessing missing details.
 
 STRICT RULES:
 1. NEVER invent page counts, deadlines, budgets, tech stacks, edit limits, or content ownership.
@@ -27,7 +28,7 @@ STRICT RULES:
 4. For any Draft Brief field not explicitly supported by a verbatim quote, set value to "To be confirmed" and supporting_quotes to [].
 5. For any Deliverables Checklist item not explicitly confirmed in the message, set status to "To be confirmed" and quote to null.
 6. Flag vague words like "modern", "quickly", "ASAP", "simple", "clean", "nice", "soon", "affordable", or "user-friendly" in vague_terms with their surrounding phrase.
-7. Flag internal conflicts or tight feasibility mismatches (e.g., complex custom features + short deadline, or two conflicting timelines) in feasibility_tensions with both verbatim quotes.
+7. Flag internal conflicts, tight feasibility mismatches, AND cross-message contradictions (e.g., Message 1 says "3-page brochure site" while Message 3 says "add a 10-page product catalog") in feasibility_tensions with both verbatim quotes and their source labels.
 8. Generate at most 7 short, polite follow-up questions in client_questions:
    - P0 = Must-Answer (needed before quoting or starting work)
    - P1 = Good-to-Know (needed before final handoff)
@@ -43,10 +44,29 @@ class MissingAPIKeyError(RuntimeError):
     """Raised when GEMINI_API_KEY is not configured and mock mode is disabled."""
 
 
-async def extract_requirements(clean_text: str) -> RawExtractionResult:
+def _wrap_with_segments(clean_text: str, segments: list[SourceSegment] | None) -> str:
+    base = wrap_for_extraction(clean_text)
+    if not segments or len(segments) <= 1:
+        return base
+    index_lines = [
+        f"- {seg.source_label} (chars {seg.char_offset_start}-{seg.char_offset_end})"
+        for seg in segments
+    ]
+    return (
+        "This input contains multiple attributed messages or document pages:\n"
+        + "\n".join(index_lines)
+        + "\nLook carefully for cross-message contradictions across segments.\n\n"
+        + base
+    )
+
+
+async def extract_requirements(
+    clean_text: str,
+    segments: list[SourceSegment] | None = None,
+) -> RawExtractionResult:
     """Run Step 2 extraction via Gemini Flash or deterministic local mock mode."""
     if settings.briefready_mock_mode:
-        return _mock_extract(clean_text)
+        return _mock_extract(clean_text, segments)
 
     if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
         raise MissingAPIKeyError(
@@ -58,7 +78,7 @@ async def extract_requirements(clean_text: str) -> RawExtractionResult:
     from google.genai import types
 
     client = genai.Client(api_key=settings.gemini_api_key)
-    prompt = wrap_for_extraction(clean_text)
+    prompt = _wrap_with_segments(clean_text, segments)
 
     last_err: Exception | None = None
     backoffs = [1.0, 2.0]
@@ -127,7 +147,6 @@ def _find_surrounding_phrase(text: str, word: str) -> str:
         phrase = match.group(0).strip()
         if len(phrase) <= 140:
             return phrase
-    # Fallback tighter window
     idx = text.lower().find(word.lower())
     if idx == -1:
         return word
@@ -136,8 +155,149 @@ def _find_surrounding_phrase(text: str, word: str) -> str:
     return text[start:end].strip()
 
 
-def _mock_extract(text: str) -> RawExtractionResult:
+def _mock_extract(
+    text: str,
+    segments: list[SourceSegment] | None = None,
+) -> RawExtractionResult:
     lower = text.lower()
+
+    # Sample: Multi-Message WhatsApp Thread with Cross-Message Contradiction
+    if "3-page brochure site" in lower and "10-page product catalog" in lower:
+        return RawExtractionResult(
+            extracted_requirements=[
+                RawRequirement(
+                    type="Deliverable",
+                    status="Confirmed",
+                    risk_type="Scope",
+                    summary="Initial request specifies a 3-page brochure site.",
+                    quote="3-page brochure site",
+                ),
+                RawRequirement(
+                    type="Deliverable",
+                    status="Unclear",
+                    risk_type="Scope",
+                    summary="Later message expands scope to a 10-page product catalog with checkout.",
+                    quote="10-page product catalog with checkout",
+                ),
+                RawRequirement(
+                    type="Timeline",
+                    status="Unclear",
+                    risk_type="Timeline",
+                    summary="Target launch stated as 2 weeks.",
+                    quote="launch in 2 weeks",
+                ),
+                RawRequirement(
+                    type="Constraint",
+                    status="Unclear",
+                    risk_type="Scope",
+                    summary="Design direction described vaguely as 'modern and clean'.",
+                    quote="modern and clean",
+                ),
+                RawRequirement(
+                    type="Responsibility",
+                    status="Missing",
+                    risk_type="Ownership",
+                    summary="Product photos, copywriting, and domain/hosting ownership are unstated.",
+                    quote=None,
+                ),
+            ],
+            vague_terms=[
+                RawVagueTerm(
+                    term="modern",
+                    surrounding_phrase="modern and clean",
+                    clarification_note="Ask for 2–3 reference sites so design expectations are concrete.",
+                    risk_type="Scope",
+                ),
+                RawVagueTerm(
+                    term="clean",
+                    surrounding_phrase="modern and clean",
+                    clarification_note="Clarify layout density, typography, and brand colors.",
+                    risk_type="Scope",
+                ),
+            ],
+            feasibility_tensions=[
+                RawFeasibilityTension(
+                    title="Cross-Message Scope Contradiction",
+                    description="Message 1 asks for a 3-page brochure site, but a later message requests adding a 10-page product catalog with checkout.",
+                    risk_type="Scope",
+                    quote_a="3-page brochure site",
+                    quote_b="10-page product catalog with checkout",
+                ),
+                RawFeasibilityTension(
+                    title="Expanded Scope vs. 2-Week Launch",
+                    description="A 10-page product catalog with checkout is unlikely to fit safely inside a 2-week launch window.",
+                    risk_type="Timeline",
+                    quote_a="launch in 2 weeks",
+                    quote_b="10-page product catalog with checkout",
+                ),
+            ],
+            draft_brief=RawDraftBrief(
+                project_title=RawBriefField(
+                    value="Company Website (Brochure vs. Catalog TBC)",
+                    supporting_quotes=["3-page brochure site"],
+                ),
+                objective=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+                confirmed_scope=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+                timeline=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+                constraints_and_budget=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+                content_and_responsibilities=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+                definition_of_done=RawBriefField(value="To be confirmed", supporting_quotes=[]),
+            ),
+            deliverables_checklist=[
+                RawDeliverableItem(
+                    item="3-page brochure site",
+                    status="Confirmed",
+                    quote="3-page brochure site",
+                ),
+                RawDeliverableItem(
+                    item="10-page product catalog with checkout",
+                    status="To be confirmed",
+                    quote=None,
+                ),
+                RawDeliverableItem(
+                    item="Product photos & written copy",
+                    status="To be confirmed",
+                    quote=None,
+                ),
+                RawDeliverableItem(
+                    item="Payment gateway & shipping rules",
+                    status="To be confirmed",
+                    quote=None,
+                ),
+            ],
+            client_questions=[
+                RawClientQuestion(
+                    priority="P0",
+                    question="Should Phase 1 be the 3-page brochure site or the 10-page product catalog with checkout?",
+                    reason="Later message contradicts the initial 3-page scope.",
+                    risk_type="Scope",
+                ),
+                RawClientQuestion(
+                    priority="P0",
+                    question="If we include the catalog and checkout, can we adjust the 2-week launch date or split it into Phase 2?",
+                    reason="Catalog + checkout scope tensions directly with a 2-week deadline.",
+                    risk_type="Timeline",
+                ),
+                RawClientQuestion(
+                    priority="P0",
+                    question="What is your budget range for this project?",
+                    reason="No budget was stated in the thread.",
+                    risk_type="Scope",
+                ),
+                RawClientQuestion(
+                    priority="P0",
+                    question="Will you supply the final text, logo, and product photos?",
+                    reason="Content ownership is unstated.",
+                    risk_type="Ownership",
+                ),
+                RawClientQuestion(
+                    priority="P1",
+                    question="Could you share 2–3 reference sites matching the 'modern and clean' look you want?",
+                    reason="Clarifies subjective design direction before wireframing.",
+                    risk_type="Scope",
+                ),
+            ],
+        )
 
     # Sample 1: "Build a modern website quickly."
     if "build a modern website quickly" in lower and len(text) < 80:
@@ -529,7 +689,7 @@ def _mock_extract(text: str) -> RawExtractionResult:
             ],
         )
 
-    # Generic rule-based fallback for arbitrary custom inputs in demo mode
+    # Generic rule-based fallback for arbitrary custom inputs / uploaded documents in demo mode
     vague_terms: list[RawVagueTerm] = []
     seen_terms: set[str] = set()
     for word, note, risk in _VAGUE_PATTERNS:
@@ -546,17 +706,32 @@ def _mock_extract(text: str) -> RawExtractionResult:
             )
 
     requirements: list[RawRequirement] = []
-    first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
-    if first_line:
-        requirements.append(
-            RawRequirement(
-                type="Deliverable",
-                status="Confirmed" if len(first_line) > 15 else "Unclear",
-                risk_type="Scope",
-                summary="Initial client request summary (demo mode — connect GEMINI_API_KEY for deep extraction).",
-                quote=first_line[:120],
+    if segments and len(segments) > 1:
+        for seg in segments[:4]:
+            snippet = next((line.strip() for line in seg.text.splitlines() if line.strip()), "")
+            if snippet:
+                requirements.append(
+                    RawRequirement(
+                        type="Deliverable",
+                        status="Confirmed" if len(snippet) > 15 else "Unclear",
+                        risk_type="Scope",
+                        summary=f"Extracted from {seg.source_label} (demo mode).",
+                        quote=snippet[:120],
+                    )
+                )
+    else:
+        first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
+        if first_line:
+            requirements.append(
+                RawRequirement(
+                    type="Deliverable",
+                    status="Confirmed" if len(first_line) > 15 else "Unclear",
+                    risk_type="Scope",
+                    summary="Initial client request summary (demo mode — connect GEMINI_API_KEY for deep extraction).",
+                    quote=first_line[:120],
+                )
             )
-        )
+
     requirements.append(
         RawRequirement(
             type="Responsibility",

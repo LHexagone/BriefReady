@@ -12,6 +12,17 @@ export type Authorship = 'Client-Stated' | 'Builder-Added' | 'To be confirmed';
 export type DeliverableStatus = 'Confirmed' | 'To be confirmed';
 export type QuestionPriority = 'P0' | 'P1';
 
+export interface SourceSegment {
+  segment_id: string;
+  source_label: string;
+  speaker?: string | null;
+  timestamp_optional?: string | null;
+  page_number_optional?: number | null;
+  text: string;
+  char_offset_start: number;
+  char_offset_end: number;
+}
+
 export interface AuditSummary {
   input_char_count: number;
   verified_quotes_count: number;
@@ -22,6 +33,8 @@ export interface VerifiedQuote {
   quote: string;
   start_index: number;
   end_index: number;
+  segment_id?: string | null;
+  source_label?: string | null;
 }
 
 export interface ExtractedRequirement {
@@ -33,6 +46,8 @@ export interface ExtractedRequirement {
   quote: string | null;
   start_index: number | null;
   end_index: number | null;
+  segment_id?: string | null;
+  source_label?: string | null;
 }
 
 export interface VagueTerm {
@@ -43,6 +58,8 @@ export interface VagueTerm {
   end_index: number;
   clarification_note: string;
   risk_type: RiskType;
+  segment_id?: string | null;
+  source_label?: string | null;
 }
 
 export interface FeasibilityTension {
@@ -56,6 +73,11 @@ export interface FeasibilityTension {
   quote_b: string;
   start_b: number;
   end_b: number;
+  segment_id_a?: string | null;
+  source_label_a?: string | null;
+  segment_id_b?: string | null;
+  source_label_b?: string | null;
+  is_cross_message?: boolean;
 }
 
 export interface BriefField {
@@ -84,6 +106,8 @@ export interface DeliverableItem {
   quote: string | null;
   start_index: number | null;
   end_index: number | null;
+  segment_id?: string | null;
+  source_label?: string | null;
 }
 
 export interface ClientQuestion {
@@ -103,11 +127,21 @@ export interface AnalyzeResponse {
   draft_brief: DraftBrief;
   deliverables_checklist: DeliverableItem[];
   client_questions: ClientQuestion[];
+  segments?: SourceSegment[];
+  pii_redacted_server_side?: boolean;
+}
+
+export interface FieldHistoryEntry {
+  timestamp: string;
+  from: string;
+  to: string;
+  source: string;
 }
 
 export interface EditableBriefField extends BriefField {
   original_value: string;
   original_authorship: Authorship;
+  history?: FieldHistoryEntry[];
 }
 
 export interface EditableDeliverable extends DeliverableItem {
@@ -116,9 +150,95 @@ export interface EditableDeliverable extends DeliverableItem {
 
 export interface EditableQuestion extends ClientQuestion {
   selected: boolean;
+  inline_answer?: string;
 }
 
 export interface HighlightSpan {
   start: number;
   end: number;
+}
+
+// ---------------------------------------------------------------------------
+// Improvement 2: Interactive Conflict Resolution & Scope Lock
+// ---------------------------------------------------------------------------
+
+export interface QuestionAnswerInput {
+  question_id: string;
+  question_text: string;
+  client_answer: string;
+}
+
+export interface ResolveRequest {
+  current_brief: DraftBrief;
+  open_tensions: FeasibilityTension[];
+  deliverables: DeliverableItem[];
+  original_segments: SourceSegment[];
+  client_reply_text: string;
+  question_answers: QuestionAnswerInput[];
+  reply_round: number;
+}
+
+export interface ResolvedTension {
+  tension_id: string;
+  title: string;
+  resolution_summary: string;
+  verified_quote: VerifiedQuote;
+}
+
+export interface BriefFieldUpdate {
+  field_key: string;
+  field_label: string;
+  previous_value: string;
+  proposed_value: string;
+  authorship: Authorship;
+  verified_quote: VerifiedQuote;
+  has_builder_notes: boolean;
+}
+
+export interface PromotedDeliverable {
+  deliverable_id: string;
+  item: string;
+  previous_status: DeliverableStatus;
+  new_status: DeliverableStatus;
+  verified_quote: VerifiedQuote;
+}
+
+export interface ResolutionDiff {
+  resolved_tensions: ResolvedTension[];
+  updated_brief_fields: BriefFieldUpdate[];
+  promoted_deliverables: PromotedDeliverable[];
+  still_open_items: string[];
+  verified_quotes_count: number;
+  filtered_claims_count: number;
+  reply_source_label: string;
+}
+
+export interface ScopeLockState {
+  locked: boolean;
+  lockedAt: string | null;
+  acknowledgedAssumptions: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Improvement 3: Local Session History (browser localStorage only)
+// ---------------------------------------------------------------------------
+
+export interface PersistedWorkspace {
+  rawText: string;
+  result: AnalyzeResponse;
+  briefFields: EditableBriefField[];
+  deliverables: EditableDeliverable[];
+  questions: EditableQuestion[];
+  resolvedTensions: Record<string, ResolvedTension>;
+  replyRound: number;
+  scopeLock: ScopeLockState;
+  activeSampleId?: string | null;
+  updatedAt: string;
+}
+
+export interface WorkspaceSnapshot {
+  id: string;
+  name: string;
+  createdAt: string;
+  workspace: PersistedWorkspace;
 }

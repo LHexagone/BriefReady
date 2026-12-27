@@ -146,7 +146,7 @@ export function QuoteHighlighter({
       piiPreview.locationCount
     : 0;
 
-  const segments = useMemo(() => {
+  const allMarks = useMemo(() => {
     const marks: RawMark[] = [];
 
     for (const req of data.extracted_requirements) {
@@ -178,7 +178,6 @@ export function QuoteHighlighter({
       marks.push({ start: t.start_b, end: t.end_b, kind: 'tension', priority: 3 });
     }
 
-    // Highlight any [REDACTED ...] tokens already inside normalized_text
     const sourceText = data.normalized_text;
     let m: RegExpExecArray | null;
     const regex = new RegExp(PII_TOKEN_REGEX.source, 'g');
@@ -191,8 +190,16 @@ export function QuoteHighlighter({
       });
     }
 
-    return buildSegments(sourceText, marks, activeSpans);
-  }, [data, activeSpans]);
+    return marks;
+  }, [data]);
+
+  const segments = useMemo(
+    () => buildSegments(data.normalized_text, allMarks, activeSpans),
+    [data.normalized_text, allMarks, activeSpans],
+  );
+
+  const sourceGroups = data.segments ?? [];
+  const hasMultipleSegments = sourceGroups.length > 1;
 
   useEffect(() => {
     if (activeSpans.length > 0) {
@@ -205,17 +212,68 @@ export function QuoteHighlighter({
 
   let assignedActiveRef = false;
 
+  const renderSpans = (spans: TextSegment[]) =>
+    spans.map((seg) => {
+      if (!seg.kind && !seg.isActive) {
+        return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;
+      }
+
+      if (seg.kind === 'pii') {
+        return (
+          <span
+            key={`${seg.start}-${seg.end}`}
+            className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[#3E4452] bg-[#0B0C10] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
+            style={{ color: 'var(--accent-success)' }}
+            title="Masked locally by BriefReady"
+          >
+            <Lock className="h-2.5 w-2.5" strokeWidth={1.5} aria-hidden="true" />
+            {seg.text}
+          </span>
+        );
+      }
+
+      const shouldAttachRef = seg.isActive && !assignedActiveRef;
+      if (shouldAttachRef) assignedActiveRef = true;
+
+      const style: React.CSSProperties = seg.kind
+        ? KIND_STYLES[seg.kind]
+        : {
+            backgroundColor: 'var(--tint-info)',
+            borderLeft: '3px solid var(--accent-info)',
+            color: 'var(--text-primary)',
+            padding: '1px 5px',
+            borderRadius: '4px',
+          };
+
+      return (
+        <mark
+          key={`${seg.start}-${seg.end}`}
+          ref={shouldAttachRef ? activeRef : undefined}
+          data-active-highlight={shouldAttachRef ? 'true' : undefined}
+          style={style}
+          className={seg.isActive ? 'highlight-active' : ''}
+        >
+          {seg.text}
+        </mark>
+      );
+    });
+
   return (
     <aside
       aria-label="Original client message with verified highlights"
       className="panel flex flex-col overflow-hidden lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)]"
     >
-      {/* Header with quick sample selector & copy */}
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
             Client Request
           </h2>
+          {hasMultipleSegments && (
+            <span className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+              {sourceGroups.length} segments
+            </span>
+          )}
           <button
             type="button"
             onClick={onCopyOriginal}
@@ -250,7 +308,7 @@ export function QuoteHighlighter({
                 {s.label}
               </option>
             ))}
-            <option value="paste">+ Paste new…</option>
+            <option value="paste">+ Paste / Upload…</option>
           </select>
 
           <button
@@ -269,9 +327,7 @@ export function QuoteHighlighter({
         </div>
       </div>
 
-      {/* Collapsible body on mobile */}
       <div className={`${mobileOpen ? 'flex' : 'hidden'} flex-col lg:flex`}>
-        {/* Active proof-trail bar */}
         {activeSpans.length > 0 && (
           <div
             className="flex items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-2 text-xs"
@@ -297,8 +353,7 @@ export function QuoteHighlighter({
           </div>
         )}
 
-        {/* Privacy redaction notice */}
-        {maskEnabled && totalRedacted > 0 && (
+        {(data.pii_redacted_server_side || (maskEnabled && totalRedacted > 0)) && (
           <div
             className="flex items-center gap-2 border-b border-[#2A2E39] px-4 py-1.5 text-[11px]"
             style={{
@@ -307,7 +362,11 @@ export function QuoteHighlighter({
             }}
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <span>Personal info masked locally in this view.</span>
+            <span>
+              {data.pii_redacted_server_side
+                ? 'Uploaded file PII redacted in-memory before analysis.'
+                : 'Personal info masked locally in this view.'}
+            </span>
           </div>
         )}
 
@@ -315,24 +374,15 @@ export function QuoteHighlighter({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] bg-[#1B1E26] px-4 py-2 text-[11px] font-medium text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-3.5">
             <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: 'var(--accent-success)' }}
-              />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-success)' }} />
               Confirmed
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: 'var(--accent-warning)' }}
-              />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-warning)' }} />
               Unclear
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: 'var(--accent-danger)' }}
-              />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-danger)' }} />
               Tension
             </span>
           </div>
@@ -346,56 +396,61 @@ export function QuoteHighlighter({
           </button>
         </div>
 
-        {/* Highlighted text body */}
-        <div className="max-h-72 overflow-y-auto p-4 lg:max-h-none">
-          <div className="rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-4">
-            <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#F1F5F9]">
-              {segments.map((seg) => {
-                if (!seg.kind && !seg.isActive) {
-                  return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;
-                }
-
-                if (seg.kind === 'pii') {
-                  return (
-                    <span
-                      key={`${seg.start}-${seg.end}`}
-                      className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[#3E4452] bg-[#0B0C10] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
-                      style={{ color: 'var(--accent-success)' }}
-                      title="Masked locally by BriefReady"
-                    >
-                      <Lock className="h-2.5 w-2.5" strokeWidth={1.5} aria-hidden="true" />
-                      {seg.text}
-                    </span>
-                  );
-                }
-
-                const shouldAttachRef = seg.isActive && !assignedActiveRef;
-                if (shouldAttachRef) assignedActiveRef = true;
-
-                const style: React.CSSProperties = seg.kind
-                  ? KIND_STYLES[seg.kind]
-                  : {
-                      backgroundColor: 'var(--tint-info)',
-                      borderLeft: '3px solid var(--accent-info)',
-                      color: 'var(--text-primary)',
-                      padding: '1px 5px',
-                      borderRadius: '4px',
-                    };
-
+        {/* Highlighted body (grouped by source_label when multi-segment) */}
+        <div className="max-h-72 overflow-y-auto p-4 lg:max-h-[calc(100vh-14rem)]">
+          {hasMultipleSegments ? (
+            <div className="space-y-3">
+              {sourceGroups.map((group) => {
+                const localMarks: RawMark[] = allMarks
+                  .filter(
+                    (m) =>
+                      m.start < group.char_offset_end && m.end > group.char_offset_start,
+                  )
+                  .map((m) => ({
+                    ...m,
+                    start: Math.max(0, m.start - group.char_offset_start),
+                    end: Math.min(group.text.length, m.end - group.char_offset_start),
+                  }));
+                const localActive: HighlightSpan[] = activeSpans
+                  .filter(
+                    (a) =>
+                      a.start < group.char_offset_end && a.end > group.char_offset_start,
+                  )
+                  .map((a) => ({
+                    start: Math.max(0, a.start - group.char_offset_start),
+                    end: Math.min(group.text.length, a.end - group.char_offset_start),
+                  }));
+                const groupSegs = buildSegments(group.text, localMarks, localActive);
                 return (
-                  <mark
-                    key={`${seg.start}-${seg.end}`}
-                    ref={shouldAttachRef ? activeRef : undefined}
-                    data-active-highlight={shouldAttachRef ? 'true' : undefined}
-                    style={style}
-                    className={seg.isActive ? 'highlight-active' : ''}
+                  <div
+                    key={group.segment_id}
+                    data-segment-id={group.segment_id}
+                    className="rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-3.5"
                   >
-                    {seg.text}
-                  </mark>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] pb-1.5 text-[11px]">
+                      <span className="font-semibold text-[#6CA4F8]">
+                        {group.source_label}
+                      </span>
+                      {group.timestamp_optional && (
+                        <span className="font-mono text-[10px] text-[#565D6D]">
+                          {group.timestamp_optional}
+                        </span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#F1F5F9]">
+                      {renderSpans(groupSegs)}
+                    </p>
+                  </div>
                 );
               })}
-            </p>
-          </div>
+            </div>
+          ) : (
+            <div className="rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-4">
+              <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#F1F5F9]">
+                {renderSpans(segments)}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </aside>

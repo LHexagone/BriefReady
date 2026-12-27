@@ -22,6 +22,21 @@ class AnalyzeRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Multi-document & thread source attribution
+# ---------------------------------------------------------------------------
+
+class SourceSegment(BaseModel):
+    segment_id: str
+    source_label: str
+    speaker: Optional[str] = None
+    timestamp_optional: Optional[str] = None
+    page_number_optional: Optional[int] = None
+    text: str
+    char_offset_start: int
+    char_offset_end: int
+
+
+# ---------------------------------------------------------------------------
 # Raw LLM extraction schemas (no offsets; Python verifier computes all spans)
 # ---------------------------------------------------------------------------
 
@@ -31,6 +46,7 @@ class RawRequirement(BaseModel):
     risk_type: RiskType
     summary: str
     quote: Optional[str] = None
+    source_label: Optional[str] = None
 
 
 class RawVagueTerm(BaseModel):
@@ -38,6 +54,7 @@ class RawVagueTerm(BaseModel):
     surrounding_phrase: str
     clarification_note: str
     risk_type: RiskType
+    source_label: Optional[str] = None
 
 
 class RawFeasibilityTension(BaseModel):
@@ -46,6 +63,8 @@ class RawFeasibilityTension(BaseModel):
     risk_type: RiskType
     quote_a: str
     quote_b: str
+    source_label_a: Optional[str] = None
+    source_label_b: Optional[str] = None
 
 
 class RawBriefField(BaseModel):
@@ -86,7 +105,7 @@ class RawExtractionResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Final Verified API Response (exact 7-part contract + normalized_text)
+# Final Verified API Response (exact 7-part contract + segments)
 # ---------------------------------------------------------------------------
 
 class AuditSummary(BaseModel):
@@ -99,6 +118,8 @@ class VerifiedQuote(BaseModel):
     quote: str
     start_index: int
     end_index: int
+    segment_id: Optional[str] = None
+    source_label: Optional[str] = None
 
 
 class ExtractedRequirement(BaseModel):
@@ -110,6 +131,8 @@ class ExtractedRequirement(BaseModel):
     quote: Optional[str] = None
     start_index: Optional[int] = None
     end_index: Optional[int] = None
+    segment_id: Optional[str] = None
+    source_label: Optional[str] = None
 
 
 class VagueTerm(BaseModel):
@@ -120,6 +143,8 @@ class VagueTerm(BaseModel):
     end_index: int
     clarification_note: str
     risk_type: RiskType
+    segment_id: Optional[str] = None
+    source_label: Optional[str] = None
 
 
 class FeasibilityTension(BaseModel):
@@ -133,6 +158,11 @@ class FeasibilityTension(BaseModel):
     quote_b: str
     start_b: int
     end_b: int
+    segment_id_a: Optional[str] = None
+    source_label_a: Optional[str] = None
+    segment_id_b: Optional[str] = None
+    source_label_b: Optional[str] = None
+    is_cross_message: bool = False
 
 
 class BriefField(BaseModel):
@@ -161,6 +191,8 @@ class DeliverableItem(BaseModel):
     quote: Optional[str] = None
     start_index: Optional[int] = None
     end_index: Optional[int] = None
+    segment_id: Optional[str] = None
+    source_label: Optional[str] = None
 
 
 class ClientQuestion(BaseModel):
@@ -180,3 +212,84 @@ class AnalyzeResponse(BaseModel):
     draft_brief: DraftBrief
     deliverables_checklist: list[DeliverableItem]
     client_questions: list[ClientQuestion]
+    segments: list[SourceSegment] = Field(default_factory=list)
+    pii_redacted_server_side: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Improvement 2: Interactive Conflict Resolution & Scope Lock schemas
+# ---------------------------------------------------------------------------
+
+class QuestionAnswerInput(BaseModel):
+    question_id: str
+    question_text: str
+    client_answer: str
+
+
+class ResolveRequest(BaseModel):
+    current_brief: DraftBrief
+    open_tensions: list[FeasibilityTension] = Field(default_factory=list)
+    deliverables: list[DeliverableItem] = Field(default_factory=list)
+    original_segments: list[SourceSegment] = Field(default_factory=list)
+    client_reply_text: str = ""
+    question_answers: list[QuestionAnswerInput] = Field(default_factory=list)
+    reply_round: int = 1
+
+
+class RawResolvedTension(BaseModel):
+    tension_id: str
+    resolution_summary: str
+    quote: str
+
+
+class RawBriefFieldUpdate(BaseModel):
+    field_key: str
+    proposed_value: str
+    quote: str
+
+
+class RawPromotedDeliverable(BaseModel):
+    deliverable_id: str
+    quote: str
+
+
+class RawResolutionResult(BaseModel):
+    resolved_tensions: list[RawResolvedTension] = Field(default_factory=list)
+    updated_brief_fields: list[RawBriefFieldUpdate] = Field(default_factory=list)
+    promoted_deliverables: list[RawPromotedDeliverable] = Field(default_factory=list)
+    still_open_items: list[str] = Field(default_factory=list)
+
+
+class ResolvedTension(BaseModel):
+    tension_id: str
+    title: str
+    resolution_summary: str
+    verified_quote: VerifiedQuote
+
+
+class BriefFieldUpdate(BaseModel):
+    field_key: str
+    field_label: str
+    previous_value: str
+    proposed_value: str
+    authorship: Authorship = "Client-Stated"
+    verified_quote: VerifiedQuote
+    has_builder_notes: bool = False
+
+
+class PromotedDeliverable(BaseModel):
+    deliverable_id: str
+    item: str
+    previous_status: DeliverableStatus = "To be confirmed"
+    new_status: DeliverableStatus = "Confirmed"
+    verified_quote: VerifiedQuote
+
+
+class ResolutionDiff(BaseModel):
+    resolved_tensions: list[ResolvedTension] = Field(default_factory=list)
+    updated_brief_fields: list[BriefFieldUpdate] = Field(default_factory=list)
+    promoted_deliverables: list[PromotedDeliverable] = Field(default_factory=list)
+    still_open_items: list[str] = Field(default_factory=list)
+    verified_quotes_count: int = 0
+    filtered_claims_count: int = 0
+    reply_source_label: str = "Client Reply #1"

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Crosshair,
@@ -11,16 +12,23 @@ import type {
   AnalyzeResponse,
   HighlightSpan,
   RequirementStatus,
+  ResolvedTension,
 } from '../types/brief';
 import { RiskBadge, StatusBadge } from './Badges';
 
 interface ReviewPanelProps {
   data: AnalyzeResponse;
   activeCardId: string | null;
+  resolvedTensions?: Record<string, ResolvedTension>;
   onHighlight: (spans: HighlightSpan[], cardId: string) => void;
 }
 
-export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProps) {
+export function ReviewPanel({
+  data,
+  activeCardId,
+  resolvedTensions = {},
+  onHighlight,
+}: ReviewPanelProps) {
   const [showAllReqs, setShowAllReqs] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'All' | RequirementStatus>('All');
 
@@ -37,7 +45,6 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
       aria-labelledby="tensions-heading"
       className="panel overflow-hidden"
     >
-      {/* Header matching the stacked reference feel */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
         <h2
           id="tensions-heading"
@@ -65,10 +72,10 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
       </div>
 
       <div className="space-y-2.5 p-4">
-        {/* Feasibility tensions */}
         {hasTensions &&
           data.feasibility_tensions.map((t, index) => {
             const isSelected = activeCardId === t.id;
+            const resolved = resolvedTensions[t.id];
             const isPrimary = index === 0;
             return (
               <div
@@ -79,26 +86,71 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
                   borderColor: isSelected
                     ? 'var(--accent-info)'
                     : 'var(--border-subtle)',
-                  borderLeft: isPrimary
-                    ? '3px solid var(--accent-danger)'
-                    : '3px solid var(--accent-warning)',
+                  borderLeft: resolved
+                    ? '3px solid var(--accent-success)'
+                    : isPrimary
+                      ? '3px solid var(--accent-danger)'
+                      : '3px solid var(--accent-warning)',
+                  opacity: resolved ? 0.9 : 1,
                 }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle
-                      className="h-4 w-4 shrink-0"
-                      strokeWidth={1.5}
-                      style={{ color: 'var(--accent-danger)' }}
-                      aria-hidden="true"
-                    />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {resolved ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0"
+                        strokeWidth={1.5}
+                        style={{ color: 'var(--accent-success)' }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0"
+                        strokeWidth={1.5}
+                        style={{ color: 'var(--accent-danger)' }}
+                        aria-hidden="true"
+                      />
+                    )}
                     <h3 className="text-sm font-semibold text-[#F1F5F9]">{t.title}</h3>
+                    {t.is_cross_message && (
+                      <span
+                        className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          borderColor: 'var(--accent-danger)',
+                          backgroundColor: 'var(--tint-danger)',
+                          color: 'var(--accent-danger)',
+                        }}
+                      >
+                        Cross-Message Contradiction
+                      </span>
+                    )}
+                    {resolved && (
+                      <span
+                        className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                        style={{
+                          borderColor: 'var(--accent-success)',
+                          backgroundColor: 'var(--tint-success)',
+                          color: 'var(--accent-success)',
+                        }}
+                      >
+                        Resolved
+                      </span>
+                    )}
                   </div>
                   <RiskBadge risk={t.risk_type} />
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
                   {t.description}
                 </p>
+
+                {resolved && (
+                  <div className="mt-2 rounded-[6px] border border-[#6EE7A0]/30 bg-[#0B0C10] px-2.5 py-1.5 text-[11px] text-[#6EE7A0]">
+                    <strong>Resolution:</strong> {resolved.resolution_summary}{' '}
+                    <span className="italic text-[#94A3B8]">
+                      (&ldquo;{resolved.verified_quote.quote}&rdquo;)
+                    </span>
+                  </div>
+                )}
 
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <button
@@ -123,6 +175,11 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
                     className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#94A3B8] hover:text-[#F1F5F9]"
                   >
                     &ldquo;{t.quote_a}&rdquo;
+                    {t.source_label_a && (
+                      <span className="ml-1 not-italic text-[#6CA4F8]">
+                        ({t.source_label_a})
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -130,13 +187,17 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
                     className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#94A3B8] hover:text-[#F1F5F9]"
                   >
                     &ldquo;{t.quote_b}&rdquo;
+                    {t.source_label_b && (
+                      <span className="ml-1 not-italic text-[#6CA4F8]">
+                        ({t.source_label_b})
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
             );
           })}
 
-        {/* Vague terms as compact clickable rows */}
         {hasVague && (
           <div className="space-y-1.5">
             {data.vague_terms.map((vt) => {
@@ -168,9 +229,14 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
                     </span>
                     <span className="truncate text-[#94A3B8]">{vt.clarification_note}</span>
                   </div>
-                  <span className="text-[11px] font-medium text-[#565D6D]">
-                    {vt.risk_type} risk
-                  </span>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    {vt.source_label && (
+                      <span className="text-[#6CA4F8]">{vt.source_label}</span>
+                    )}
+                    <span className="font-medium text-[#565D6D]">
+                      {vt.risk_type} risk
+                    </span>
+                  </div>
                 </button>
               );
             })}
@@ -183,7 +249,6 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
           </p>
         )}
 
-        {/* Collapsible Verified Requirements Breakdown */}
         {showAllReqs && (
           <div className="space-y-2.5 border-t border-[#2A2E39] pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -243,6 +308,11 @@ export function ReviewPanel({ data, activeCardId, onHighlight }: ReviewPanelProp
                           {req.type}
                         </span>
                         <span className="text-[#F1F5F9]">{req.summary}</span>
+                        {req.source_label && (
+                          <span className="ml-2 text-[10px] text-[#6CA4F8]">
+                            {req.source_label}
+                          </span>
+                        )}
                       </div>
                       <StatusBadge status={req.status} />
                     </button>

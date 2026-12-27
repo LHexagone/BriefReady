@@ -1,11 +1,14 @@
-import { EyeOff, FileCheck2, Info, RotateCcw } from 'lucide-react';
+import { EyeOff, FileCheck2, History, Info, ListChecks, RotateCcw } from 'lucide-react';
 
 interface HeaderProps {
   hasResult: boolean;
   isInputMode: boolean;
   maskEnabled: boolean;
+  openItemsCount?: number;
   onToggleMask: () => void;
   onOpenInfo: () => void;
+  onOpenHistory: () => void;
+  onOpenResolve?: () => void;
   onToggleMode: () => void;
 }
 
@@ -13,8 +16,11 @@ export function Header({
   hasResult,
   isInputMode,
   maskEnabled,
+  openItemsCount = 0,
   onToggleMask,
   onOpenInfo,
+  onOpenHistory,
+  onOpenResolve,
   onToggleMode,
 }: HeaderProps) {
   return (
@@ -37,7 +43,26 @@ export function Header({
           </div>
 
           {/* Mobile right controls */}
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-1.5 md:hidden">
+            {hasResult && !isInputMode && onOpenResolve && (
+              <button
+                type="button"
+                onClick={onOpenResolve}
+                aria-label="Resolve open items"
+                className="btn-secondary !h-8 !px-2.5 text-xs"
+              >
+                <ListChecks className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                {openItemsCount > 0 && <span>{openItemsCount}</span>}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              aria-label="Local session history"
+              className="btn-secondary !h-8 !px-2.5"
+            >
+              <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={onOpenInfo}
@@ -90,6 +115,35 @@ export function Header({
 
         {/* Desktop right controls */}
         <div className="hidden md:flex md:items-center md:gap-2">
+          {hasResult && !isInputMode && onOpenResolve && (
+            <button
+              type="button"
+              onClick={onOpenResolve}
+              className="btn-secondary"
+            >
+              <ListChecks className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              Resolve
+              {openItemsCount > 0 && (
+                <span
+                  className="ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none"
+                  style={{
+                    backgroundColor: 'var(--tint-warning)',
+                    color: 'var(--accent-warning)',
+                  }}
+                >
+                  {openItemsCount}
+                </span>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="btn-secondary"
+          >
+            <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            History
+          </button>
           <button
             type="button"
             onClick={onOpenInfo}

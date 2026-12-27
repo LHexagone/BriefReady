@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
+  CheckCircle2,
   ClipboardCheck,
   Copy,
   Edit3,
+  Loader2,
   Mail,
   MessageSquare,
   Plus,
@@ -12,8 +14,12 @@ import type { EditableQuestion, QuestionPriority } from '../types/brief';
 
 interface QuestionsPanelProps {
   questions: EditableQuestion[];
+  scopeLocked?: boolean;
+  isResolving?: boolean;
   onToggleQuestion: (id: string) => void;
   onEditQuestion: (id: string, text: string) => void;
+  onAnswerChange?: (id: string, answer: string) => void;
+  onApplyInlineAnswers?: () => void;
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
   onCopyQuestions: (format: 'email' | 'chat') => void;
@@ -22,8 +28,12 @@ interface QuestionsPanelProps {
 
 export function QuestionsPanel({
   questions,
+  scopeLocked = false,
+  isResolving = false,
   onToggleQuestion,
   onEditQuestion,
+  onAnswerChange,
+  onApplyInlineAnswers,
   onAddQuestion,
   onRemoveQuestion,
   onCopyQuestions,
@@ -36,6 +46,7 @@ export function QuestionsPanel({
   const [newQPriority, setNewQPriority] = useState<QuestionPriority>('P0');
 
   const selectedCount = questions.filter((q) => q.selected).length;
+  const answeredCount = questions.filter((q) => (q.inline_answer ?? '').trim().length > 0).length;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +62,6 @@ export function QuestionsPanel({
       aria-label="Prioritized client questions"
       className="panel overflow-hidden"
     >
-      {/* Header: Email | Chat toggle + Add button */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
           Client Questions (P0 / P1)
@@ -87,6 +97,7 @@ export function QuestionsPanel({
 
           <button
             type="button"
+            disabled={scopeLocked}
             onClick={() => setShowAdd((v) => !v)}
             className="btn-secondary !h-[28px] !px-2.5 text-[11px]"
           >
@@ -102,82 +113,101 @@ export function QuestionsPanel({
           return (
             <div
               key={q.id}
-              className="group flex items-start gap-2.5 rounded-[10px] border px-3 py-2.5 transition"
+              className="group space-y-2 rounded-[10px] border px-3 py-2.5 transition"
               style={{
                 backgroundColor: q.selected ? 'var(--bg-card)' : 'transparent',
                 borderColor: q.selected ? 'var(--border-strong)' : 'var(--border-subtle)',
-                opacity: q.selected ? 1 : 0.7,
+                opacity: q.selected ? 1 : 0.75,
               }}
             >
-              <input
-                type="checkbox"
-                id={`select-${q.id}`}
-                checked={q.selected}
-                onChange={() => onToggleQuestion(q.id)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0B0C10] accent-[#F1F5F9]"
-              />
+              <div className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id={`select-${q.id}`}
+                  checked={q.selected}
+                  onChange={() => onToggleQuestion(q.id)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0B0C10] accent-[#F1F5F9]"
+                />
 
-              <div className="min-w-0 flex-1 text-xs leading-relaxed">
-                {editingId === q.id ? (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={q.question}
-                      onChange={(e) => onEditQuestion(q.id, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === 'Escape') setEditingId(null);
-                      }}
-                      className="flex-1 rounded-[6px] border border-[#3E4452] bg-[#0B0C10] px-2 py-1 text-xs text-[#F1F5F9] focus:border-[#6CA4F8] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(null)}
-                      className="btn-secondary !h-[26px] !px-2 text-[11px]"
-                    >
-                      Done
-                    </button>
-                  </div>
-                ) : (
-                  <label htmlFor={`select-${q.id}`} className="block cursor-pointer">
-                    <span
-                      className="mr-1.5 font-mono text-[11px] font-semibold"
-                      style={{
-                        color:
-                          q.priority === 'P0'
-                            ? 'var(--accent-danger)'
-                            : 'var(--text-secondary)',
-                      }}
-                    >
-                      {q.priority}
-                    </span>
-                    <span className={q.selected ? 'text-[#F1F5F9]' : 'text-[#94A3B8]'}>
-                      {q.question}
-                    </span>
-                  </label>
-                )}
-              </div>
+                <div className="min-w-0 flex-1 text-xs leading-relaxed">
+                  {editingId === q.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={q.question}
+                        onChange={(e) => onEditQuestion(q.id, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') setEditingId(null);
+                        }}
+                        className="flex-1 rounded-[6px] border border-[#3E4452] bg-[#0B0C10] px-2 py-1 text-xs text-[#F1F5F9] focus:border-[#6CA4F8] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="btn-secondary !h-[26px] !px-2 text-[11px]"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  ) : (
+                    <label htmlFor={`select-${q.id}`} className="block cursor-pointer">
+                      <span
+                        className="mr-1.5 font-mono text-[11px] font-semibold"
+                        style={{
+                          color:
+                            q.priority === 'P0'
+                              ? 'var(--accent-danger)'
+                              : 'var(--text-secondary)',
+                        }}
+                      >
+                        {q.priority}
+                      </span>
+                      <span className={q.selected ? 'text-[#F1F5F9]' : 'text-[#94A3B8]'}>
+                        {q.question}
+                      </span>
+                    </label>
+                  )}
+                </div>
 
-              <div className="flex shrink-0 items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                <button
-                  type="button"
-                  onClick={() => setEditingId(editingId === q.id ? null : q.id)}
-                  aria-label="Edit question"
-                  className="rounded p-1 text-[#565D6D] hover:text-[#F1F5F9]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                </button>
-                {isCustom && (
+                <div className="flex shrink-0 items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                   <button
                     type="button"
-                    onClick={() => onRemoveQuestion(q.id)}
-                    aria-label="Remove question"
-                    className="rounded p-1 text-[#565D6D] hover:text-[#F28B82]"
+                    disabled={scopeLocked}
+                    onClick={() => setEditingId(editingId === q.id ? null : q.id)}
+                    aria-label="Edit question"
+                    className="rounded p-1 text-[#565D6D] hover:text-[#F1F5F9] disabled:opacity-40"
                   >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                   </button>
-                )}
+                  {isCustom && (
+                    <button
+                      type="button"
+                      disabled={scopeLocked}
+                      onClick={() => onRemoveQuestion(q.id)}
+                      aria-label="Remove question"
+                      className="rounded p-1 text-[#565D6D] hover:text-[#F28B82] disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Inline client answer box */}
+              {onAnswerChange && (
+                <div className="pl-6">
+                  <input
+                    type="text"
+                    disabled={scopeLocked}
+                    value={q.inline_answer ?? ''}
+                    onChange={(e) => onAnswerChange(q.id, e.target.value)}
+                    placeholder="Paste or type the client's answer here…"
+                    aria-label={`Client answer for ${q.id}`}
+                    className="w-full rounded-[6px] border border-[#2A2E39] bg-[#0B0C10] px-2.5 py-1 text-[11px] text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#6CA4F8] focus:outline-none disabled:opacity-50"
+                  />
+                </div>
+              )}
             </div>
           );
         })}
@@ -205,14 +235,33 @@ export function QuestionsPanel({
           </form>
         )}
 
-        {/* Bottom action bar matching reference feel */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A2E39] pt-3">
           <div className="flex flex-wrap items-center gap-2">
+            {onApplyInlineAnswers && answeredCount > 0 && (
+              <button
+                type="button"
+                disabled={isResolving || scopeLocked}
+                onClick={onApplyInlineAnswers}
+                className="btn-primary"
+              >
+                {isResolving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Apply Answers to Brief ({answeredCount})
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               disabled={selectedCount === 0}
               onClick={() => onCopyQuestions(format)}
-              className="btn-primary"
+              className="btn-secondary !h-[36px] px-3.5"
             >
               <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               Copy Questions ({format === 'email' ? 'Email' : 'Chat'})

@@ -1,4 +1,4 @@
-"""Step 3: Python quote verifier, exact/normalized offset mapper, and TBC locker."""
+"""Step 3: Python quote verifier, exact/normalized offset mapper, segment attribution, and TBC locker."""
 
 import unicodedata
 
@@ -6,13 +6,20 @@ from app.schemas import (
     AnalyzeResponse,
     AuditSummary,
     BriefField,
+    BriefFieldUpdate,
     ClientQuestion,
     DeliverableItem,
     DraftBrief,
     ExtractedRequirement,
     FeasibilityTension,
+    PromotedDeliverable,
     RawBriefField,
     RawExtractionResult,
+    RawResolutionResult,
+    ResolutionDiff,
+    ResolvedTension,
+    ResolveRequest,
+    SourceSegment,
     VagueTerm,
     VerifiedQuote,
 )
@@ -40,6 +47,8 @@ _BRIEF_FIELD_LABELS: list[tuple[str, str]] = [
     ("definition_of_done", "Definition of Done"),
 ]
 
+_BRIEF_FIELD_LABEL_MAP = dict(_BRIEF_FIELD_LABELS)
+
 
 def _normalize_with_map(text: str) -> tuple[str, list[int]]:
     """Build a lowercase, whitespace-collapsed, smart-quote-normalized string
@@ -62,7 +71,6 @@ def _normalize_with_map(text: str) -> tuple[str, list[int]]:
             norm_chars.append(sub_ch)
             index_map.append(idx)
 
-    # Trim trailing space if present
     while norm_chars and norm_chars[-1] == " ":
         norm_chars.pop()
         index_map.pop()
@@ -110,17 +118,40 @@ def find_quote_span(text: str, quote: str) -> tuple[int, int] | None:
     return orig_start, orig_end
 
 
+def _locate_segment(
+    start: int,
+    end: int,
+    segments: list[SourceSegment],
+) -> SourceSegment | None:
+    """Find the ``SourceSegment`` owning the character span ``(start, end)``."""
+    for seg in segments:
+        if seg.char_offset_start <= start < seg.char_offset_end:
+            return seg
+    for seg in segments:
+        if seg.char_offset_start < end and start < seg.char_offset_end:
+            return seg
+    return None
+
+
 def _is_tbc(value: str) -> bool:
     stripped = (value or "").strip().lower()
     return stripped in {"", "to be confirmed", "tbc", "tbd", "none", "n/a", "unknown"}
 
 
-def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> AnalyzeResponse:
+def verify_extraction(
+    normalized_text: str,
+    raw: RawExtractionResult,
+    segments: list[SourceSegment] | None = None,
+    pii_redacted_server_side: bool = False,
+) -> AnalyzeResponse:
     """Verify every extracted claim against ``normalized_text``.
 
     Unverified quotes are dropped and counted in ``filtered_claims_count``.
     Unsupported Draft Brief fields and Deliverables are locked to ``"To be confirmed"``.
+    When ``segments`` are provided, each verified quote is attributed to its owning
+    ``segment_id`` and ``source_label``.
     """
+    seg_list = segments or []
     verified_quotes_count = 0
     filtered_claims_count = 0
 
@@ -138,6 +169,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                     quote=None,
                     start_index=None,
                     end_index=None,
+                    segment_id=None,
+                    source_label=None,
                 )
             )
             continue
@@ -148,6 +181,7 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
             continue
 
         start, end = span
+        seg = _locate_segment(start, end, seg_list)
         verified_quotes_count += 1
         verified_requirements.append(
             ExtractedRequirement(
@@ -159,6 +193,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                 quote=normalized_text[start:end],
                 start_index=start,
                 end_index=end,
+                segment_id=seg.segment_id if seg else None,
+                source_label=seg.source_label if seg else None,
             )
         )
 
@@ -173,6 +209,7 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
             continue
 
         start, end = span
+        seg = _locate_segment(start, end, seg_list)
         verified_quotes_count += 1
         verified_vague.append(
             VagueTerm(
@@ -183,6 +220,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                 end_index=end,
                 clarification_note=vt.clarification_note.strip(),
                 risk_type=vt.risk_type,
+                segment_id=seg.segment_id if seg else None,
+                source_label=seg.source_label if seg else None,
             )
         )
 
@@ -197,6 +236,9 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
 
         sa, ea = span_a
         sb, eb = span_b
+        seg_a = _locate_segment(sa, ea, seg_list)
+        seg_b = _locate_segment(sb, eb, seg_list)
+        is_cross = bool(seg_a and seg_b and seg_a.segment_id != seg_b.segment_id)
         verified_quotes_count += 2
         verified_tensions.append(
             FeasibilityTension(
@@ -210,6 +252,11 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                 quote_b=normalized_text[sb:eb],
                 start_b=sb,
                 end_b=eb,
+                segment_id_a=seg_a.segment_id if seg_a else None,
+                source_label_a=seg_a.source_label if seg_a else None,
+                segment_id_b=seg_b.segment_id if seg_b else None,
+                source_label_b=seg_b.source_label if seg_b else None,
+                is_cross_message=is_cross,
             )
         )
 
@@ -224,9 +271,16 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                 filtered_claims_count += 1
                 continue
             s, e = span
+            seg = _locate_segment(s, e, seg_list)
             verified_quotes_count += 1
             valid_quotes.append(
-                VerifiedQuote(quote=normalized_text[s:e], start_index=s, end_index=e)
+                VerifiedQuote(
+                    quote=normalized_text[s:e],
+                    start_index=s,
+                    end_index=e,
+                    segment_id=seg.segment_id if seg else None,
+                    source_label=seg.source_label if seg else None,
+                )
             )
 
         if valid_quotes and not _is_tbc(raw_field.value):
@@ -259,6 +313,7 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
             span = find_quote_span(normalized_text, d.quote or "")
             if span is not None:
                 s, e = span
+                seg = _locate_segment(s, e, seg_list)
                 verified_quotes_count += 1
                 verified_deliverables.append(
                     DeliverableItem(
@@ -268,6 +323,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                         quote=normalized_text[s:e],
                         start_index=s,
                         end_index=e,
+                        segment_id=seg.segment_id if seg else None,
+                        source_label=seg.source_label if seg else None,
                     )
                 )
             else:
@@ -280,6 +337,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                         quote=None,
                         start_index=None,
                         end_index=None,
+                        segment_id=None,
+                        source_label=None,
                     )
                 )
         else:
@@ -291,6 +350,8 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
                     quote=None,
                     start_index=None,
                     end_index=None,
+                    segment_id=None,
+                    source_label=None,
                 )
             )
 
@@ -326,4 +387,141 @@ def verify_extraction(normalized_text: str, raw: RawExtractionResult) -> Analyze
         draft_brief=draft_brief,
         deliverables_checklist=verified_deliverables,
         client_questions=verified_questions,
+        segments=seg_list,
+        pii_redacted_server_side=pii_redacted_server_side,
+    )
+
+
+def verify_resolution(
+    reply_corpus: str,
+    reply_segments: list[SourceSegment],
+    req: ResolveRequest,
+    raw: RawResolutionResult,
+) -> ResolutionDiff:
+    """Verify every proposed resolution quote word-for-word against ``reply_corpus``.
+
+    Unverified claims are dropped and counted in ``filtered_claims_count``.
+    ``builder_notes`` on existing brief fields are never silently overwritten.
+    """
+    verified_quotes_count = 0
+    filtered_claims_count = 0
+
+    tensions_by_id = {t.id: t for t in req.open_tensions}
+    delivs_by_id = {d.id: d for d in req.deliverables}
+
+    resolved_tensions: list[ResolvedTension] = []
+    seen_tensions: set[str] = set()
+    for rt in raw.resolved_tensions:
+        target = tensions_by_id.get(rt.tension_id)
+        if not target or rt.tension_id in seen_tensions:
+            filtered_claims_count += 1
+            continue
+        span = find_quote_span(reply_corpus, rt.quote)
+        if span is None:
+            filtered_claims_count += 1
+            continue
+        s, e = span
+        seg = _locate_segment(s, e, reply_segments)
+        verified_quotes_count += 1
+        seen_tensions.add(rt.tension_id)
+        resolved_tensions.append(
+            ResolvedTension(
+                tension_id=target.id,
+                title=target.title,
+                resolution_summary=rt.resolution_summary.strip(),
+                verified_quote=VerifiedQuote(
+                    quote=reply_corpus[s:e],
+                    start_index=s,
+                    end_index=e,
+                    segment_id=seg.segment_id if seg else None,
+                    source_label=seg.source_label if seg else f"Client Reply #{req.reply_round}",
+                ),
+            )
+        )
+
+    updated_fields: list[BriefFieldUpdate] = []
+    seen_fields: set[str] = set()
+    for fu in raw.updated_brief_fields:
+        if fu.field_key not in _BRIEF_FIELD_LABEL_MAP or fu.field_key in seen_fields:
+            filtered_claims_count += 1
+            continue
+        if _is_tbc(fu.proposed_value):
+            continue
+        span = find_quote_span(reply_corpus, fu.quote)
+        if span is None:
+            filtered_claims_count += 1
+            continue
+        s, e = span
+        seg = _locate_segment(s, e, reply_segments)
+        existing_field: BriefField = getattr(req.current_brief, fu.field_key)
+        verified_quotes_count += 1
+        seen_fields.add(fu.field_key)
+        updated_fields.append(
+            BriefFieldUpdate(
+                field_key=fu.field_key,
+                field_label=_BRIEF_FIELD_LABEL_MAP[fu.field_key],
+                previous_value=existing_field.value,
+                proposed_value=fu.proposed_value.strip(),
+                authorship="Client-Stated",
+                verified_quote=VerifiedQuote(
+                    quote=reply_corpus[s:e],
+                    start_index=s,
+                    end_index=e,
+                    segment_id=seg.segment_id if seg else None,
+                    source_label=seg.source_label if seg else f"Client Reply #{req.reply_round}",
+                ),
+                has_builder_notes=bool(existing_field.builder_notes.strip()),
+            )
+        )
+
+    promoted_deliverables: list[PromotedDeliverable] = []
+    seen_delivs: set[str] = set()
+    for pd in raw.promoted_deliverables:
+        target = delivs_by_id.get(pd.deliverable_id)
+        if not target or target.status == "Confirmed" or pd.deliverable_id in seen_delivs:
+            filtered_claims_count += 1
+            continue
+        span = find_quote_span(reply_corpus, pd.quote)
+        if span is None:
+            filtered_claims_count += 1
+            continue
+        s, e = span
+        seg = _locate_segment(s, e, reply_segments)
+        verified_quotes_count += 1
+        seen_delivs.add(pd.deliverable_id)
+        promoted_deliverables.append(
+            PromotedDeliverable(
+                deliverable_id=target.id,
+                item=target.item,
+                previous_status=target.status,
+                new_status="Confirmed",
+                verified_quote=VerifiedQuote(
+                    quote=reply_corpus[s:e],
+                    start_index=s,
+                    end_index=e,
+                    segment_id=seg.segment_id if seg else None,
+                    source_label=seg.source_label if seg else f"Client Reply #{req.reply_round}",
+                ),
+            )
+        )
+
+    # Compute still_open_items if LLM didn't populate any
+    still_open = [item.strip() for item in raw.still_open_items if item.strip()]
+    if not still_open:
+        for t in req.open_tensions:
+            if t.id not in seen_tensions:
+                still_open.append(f"Tension: {t.title}")
+        for key, label in _BRIEF_FIELD_LABELS:
+            f: BriefField = getattr(req.current_brief, key)
+            if f.authorship == TBC and key not in seen_fields:
+                still_open.append(f"{label} (To be confirmed)")
+
+    return ResolutionDiff(
+        resolved_tensions=resolved_tensions,
+        updated_brief_fields=updated_fields,
+        promoted_deliverables=promoted_deliverables,
+        still_open_items=still_open,
+        verified_quotes_count=verified_quotes_count,
+        filtered_claims_count=filtered_claims_count,
+        reply_source_label=f"Client Reply #{req.reply_round}",
     )

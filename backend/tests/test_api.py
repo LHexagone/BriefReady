@@ -20,6 +20,25 @@ def test_health_endpoint():
     assert data["status"] == "ok"
     assert data["mock_mode"] is True
 
+    alias = client.get("/health")
+    assert alias.status_code == 200
+    assert alias.json()["status"] == "ok"
+
+
+def test_analyze_upload_txt_with_pii_redaction():
+    content = b"Hi Maya,\nEmail me at maya@studio.example for a modern website."
+    res = client.post(
+        "/api/analyze/upload",
+        files={"files": ("notes.txt", content, "text/plain")},
+        data={"text": "", "mask_pii": "true"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert "[REDACTED EMAIL]" in data["normalized_text"]
+    assert "maya@studio.example" not in data["normalized_text"]
+    assert data["pii_redacted_server_side"] is True
+    assert len(data["segments"]) >= 1
+
 
 def test_analyze_vague_sample():
     res = client.post("/api/analyze", json={"text": "Build a modern website quickly."})
