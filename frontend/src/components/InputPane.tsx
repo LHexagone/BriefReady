@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -102,6 +103,21 @@ export function InputPane({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [analysisStep, setAnalysisStep] = useState(0);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setAnalysisStep(0);
+      return;
+    }
+    setAnalysisStep(0);
+    const t1 = window.setTimeout(() => setAnalysisStep(1), 900);
+    const t2 = window.setTimeout(() => setAnalysisStep(2), 2600);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isLoading]);
 
   const piiResult = maskPII(rawText);
   const totalMasked =
@@ -243,7 +259,7 @@ export function InputPane({
         {/* Top bar: Sample pills */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium text-[#636d7e]">Try a sample:</span>
+            <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">Try a sample:</span>
             {SAMPLE_MESSAGES.map((sample) => {
               const isActive = activeSampleId === sample.id;
               return (
@@ -267,9 +283,24 @@ export function InputPane({
                 </button>
               );
             })}
+            {(rawText.length > 0 || files.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeRaw('');
+                  onChangeFiles([]);
+                  setFileError(null);
+                  onSelectSampleId?.(null);
+                }}
+                className="inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+              >
+                <X className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                Clear
+              </button>
+            )}
           </div>
 
-          <span className="hidden items-center gap-1.5 text-[11px] text-[#636d7e] lg:inline-flex">
+          <span className="hidden items-center gap-1.5 text-[11px] text-[var(--text-muted)] lg:inline-flex">
             <ShieldCheck
               className="h-3.5 w-3.5"
               strokeWidth={1.75}
@@ -321,10 +352,24 @@ export function InputPane({
               onChangeRaw(e.target.value);
               if (activeSampleId) onSelectSampleId?.(null);
             }}
+            onKeyDown={(e) => {
+              if (
+                (e.ctrlKey || e.metaKey) &&
+                e.key === 'Enter' &&
+                !isLoading &&
+                !isOcrRunning &&
+                ocrErrors.length === 0 &&
+                !isEmpty &&
+                !overLimit
+              ) {
+                e.preventDefault();
+                onAnalyze();
+              }
+            }}
             onPaste={handlePaste}
             rows={9}
             placeholder="Paste an email chain, WhatsApp export, or Slack note from a client — or drag & drop .pdf, .docx, .txt, or images (.png, .jpg, .webp) here..."
-            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#e2e6ec] placeholder:text-[#636d7e] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf]"
+            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#e2e6ec] placeholder:text-[var(--text-muted)] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf]"
           />
 
           {/* Attached file chips */}
@@ -387,6 +432,53 @@ export function InputPane({
             </div>
           )}
         </div>
+
+        {/* Analysis progress strip */}
+        {isLoading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-[#242834] bg-[#14171e] px-4 py-2.5 text-[11px]"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {[
+                'Masking PII locally',
+                'Extracting claims',
+                'Verifying verbatim quotes',
+              ].map((label, idx) => {
+                const isDone = idx < analysisStep;
+                const isCurrent = idx === analysisStep;
+                return (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1.5 font-medium"
+                    style={{
+                      color: isDone
+                        ? 'var(--accent-success)'
+                        : isCurrent
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                    }}
+                  >
+                    {isDone ? (
+                      <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                    ) : isCurrent ? (
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#7a97bf]" strokeWidth={2} aria-hidden="true" />
+                    ) : (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#363c4d]" />
+                    )}
+                    {idx + 1}. {label}
+                  </span>
+                );
+              })}
+            </div>
+            {slowLoading && (
+              <span className="text-[11px] text-[#c9ab6b]">
+                Server is waking up (15–45s on first request)…
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Footer toolbar */}
         <div className="flex flex-col gap-3 border-t border-[#242834] bg-[#1a1d25]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -451,34 +543,39 @@ export function InputPane({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onAnalyze}
-            disabled={isLoading || isOcrRunning || ocrErrors.length > 0 || isEmpty || overLimit}
-            className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                Analyzing...
-              </>
-            ) : isOcrRunning ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                Reading files...
-              </>
-            ) : (
-              <>
-                Review brief
-                <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2.5 sm:shrink-0">
+            <span className="hidden font-mono text-[10px] text-[var(--text-muted)] md:inline">
+              Ctrl+Enter
+            </span>
+            <button
+              type="button"
+              onClick={onAnalyze}
+              disabled={isLoading || isOcrRunning || ocrErrors.length > 0 || isEmpty || overLimit}
+              className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  Analyzing...
+                </>
+              ) : isOcrRunning ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  Reading files...
+                </>
+              ) : (
+                <>
+                  Review brief
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Subtle footer note */}
-      <p className="mt-3 text-center text-[11px] text-[#636d7e]">
+      <p className="mt-3 text-center text-[11px] text-[var(--text-muted)]">
         Zero database storage · Skip passwords or sensitive API keys · Local history is opt-in
       </p>
     </section>

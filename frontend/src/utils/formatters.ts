@@ -2,7 +2,148 @@ import type {
   EditableBriefField,
   EditableDeliverable,
   EditableQuestion,
+  RiskType,
 } from '../types/brief';
+
+export type QuestionResolutionEvent =
+  | {
+      kind: 'tension';
+      riskType?: RiskType;
+      title: string;
+      summary: string;
+      quote: string;
+      source: string;
+    }
+  | {
+      kind: 'field';
+      fieldKey: string;
+      fieldLabel: string;
+      quote: string;
+      source: string;
+    }
+  | {
+      kind: 'deliverable';
+      item: string;
+      quote: string;
+      source: string;
+    }
+  | {
+      kind: 'inline_answers';
+      source: string;
+    };
+
+const STOPWORDS = new Set([
+  'with',
+  'from',
+  'that',
+  'this',
+  'have',
+  'will',
+  'your',
+  'what',
+  'when',
+  'which',
+  'final',
+  'setup',
+  'needs',
+  'need',
+  'about',
+  'could',
+  'would',
+  'should',
+  'please',
+  'their',
+  'there',
+  'into',
+  'before',
+  'after',
+]);
+
+function significantKeywords(text: string): string[] {
+  const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  return Array.from(new Set(words.filter((w) => w.length >= 4 && !STOPWORDS.has(w))));
+}
+
+function questionMatchesKeywords(q: EditableQuestion, keywords: string[]): boolean {
+  if (keywords.length === 0) return false;
+  const hay = `${q.question} ${q.reason}`.toLowerCase();
+  return keywords.some((kw) => hay.includes(kw));
+}
+
+function questionMatchesField(q: EditableQuestion, fieldKey: string): boolean {
+  const hay = `${q.question} ${q.reason}`;
+  switch (fieldKey) {
+    case 'timeline':
+      return (
+        q.risk_type === 'Timeline' ||
+        /timeline|deadline|launch|date|week|schedule|urgent|asap|quickly/i.test(hay)
+      );
+    case 'confirmed_scope':
+      return (
+        q.risk_type === 'Scope' ||
+        /scope|page|feature|deliverable|phase|revision|acceptance|done|sign[- ]?off|mvp/i.test(hay)
+      );
+    case 'objective':
+    case 'definition_of_done':
+      return /scope|page|feature|deliverable|phase|revision|acceptance|done|sign[- ]?off|mvp/i.test(
+        hay,
+      );
+    case 'constraints_and_budget':
+      return /budget|cost|price|payment|constraint|limit|fixed|ceiling/i.test(hay);
+    case 'content_and_responsibilities':
+      return (
+        q.risk_type === 'Ownership' ||
+        /copy|content|image|photo|logo|asset|domain|hosting|owner|provide|supply/i.test(hay)
+      );
+    default:
+      return false;
+  }
+}
+
+export function resolveMatchingQuestions(
+  questions: EditableQuestion[],
+  event: QuestionResolutionEvent,
+): EditableQuestion[] {
+  if (event.kind === 'inline_answers') {
+    return questions.map((q) => {
+      if (q.resolved) return q;
+      const ans = (q.inline_answer ?? '').trim();
+      if (!ans) return q;
+      return {
+        ...q,
+        resolved: true,
+        selected: false,
+        resolved_quote: ans,
+        resolved_source: event.source,
+      };
+    });
+  }
+
+  return questions.map((q) => {
+    if (q.resolved) return q;
+
+    let matches = false;
+    if (event.kind === 'tension') {
+      matches =
+        Boolean(event.riskType && q.risk_type === event.riskType) ||
+        questionMatchesKeywords(q, significantKeywords(event.title));
+    } else if (event.kind === 'field') {
+      matches = questionMatchesField(q, event.fieldKey);
+    } else if (event.kind === 'deliverable') {
+      matches = questionMatchesKeywords(q, significantKeywords(event.item));
+    }
+
+    if (!matches) return q;
+
+    return {
+      ...q,
+      resolved: true,
+      selected: false,
+      resolved_quote: event.quote,
+      resolved_source: event.source,
+    };
+  });
+}
 
 export function formatBriefMarkdown(
   fields: EditableBriefField[],
@@ -61,7 +202,7 @@ export function formatBriefPlainText(
 }
 
 export function formatQuestionsEmail(questions: EditableQuestion[]): string {
-  const selected = questions.filter((q) => q.selected);
+  const selected = questions.filter((q) => q.selected && !q.resolved);
   if (selected.length === 0) return '';
 
   const p0 = selected.filter((q) => q.priority === 'P0');
@@ -98,7 +239,7 @@ export function formatQuestionsEmail(questions: EditableQuestion[]): string {
 }
 
 export function formatQuestionsChat(questions: EditableQuestion[]): string {
-  const selected = questions.filter((q) => q.selected);
+  const selected = questions.filter((q) => q.selected && !q.resolved);
   if (selected.length === 0) return '';
 
   const lines: string[] = [

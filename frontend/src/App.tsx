@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { AuditSummaryBar } from './components/AuditSummaryBar';
 import { ConnectorOverlay } from './components/ConnectorOverlay';
 import { DraftBriefEditor } from './components/DraftBriefEditor';
@@ -48,6 +48,7 @@ import {
   formatBriefMarkdown,
   formatQuestionsChat,
   formatQuestionsEmail,
+  resolveMatchingQuestions,
 } from './utils/formatters';
 import {
   buildOcrTextFile,
@@ -129,7 +130,8 @@ export default function App() {
   const [questions, setQuestions] = useState<EditableQuestion[]>([]);
   const [activeSpans, setActiveSpans] = useState<HighlightSpan[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve'>('all');
+  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve'>('risks');
+  const [exportMenuSignal, setExportMenuSignal] = useState(0);
 
   // Improvement 2 state
   const [resolvedTensions, setResolvedTensions] = useState<Record<string, ResolvedTension>>({});
@@ -409,7 +411,9 @@ export default function App() {
         setHasExported(false);
         setActiveSpans([]);
         setActiveCardId(null);
-        setRightTab('all');
+        setRightTab(
+          data.feasibility_tensions.length > 0 || data.vague_terms.length > 0 ? 'risks' : 'brief',
+        );
         setMode('workspace');
         showToast('Brief reviewed — quotes verified word-for-word');
       } catch (err) {
@@ -487,7 +491,19 @@ export default function App() {
   );
 
   const handleAcceptTension = (rt: ResolvedTension) => {
+    const label = pendingDiff?.reply_source_label ?? `Client Reply #${replyRound}`;
+    const riskType = result?.feasibility_tensions.find((t) => t.id === rt.tension_id)?.risk_type;
     setResolvedTensions((prev) => ({ ...prev, [rt.tension_id]: rt }));
+    setQuestions((prev) =>
+      resolveMatchingQuestions(prev, {
+        kind: 'tension',
+        riskType,
+        title: rt.title,
+        summary: rt.resolution_summary,
+        quote: rt.verified_quote.quote,
+        source: rt.verified_quote.source_label ?? label,
+      }),
+    );
     setPendingDiff((prev) =>
       prev
         ? {
@@ -521,6 +537,15 @@ export default function App() {
         };
       }),
     );
+    setQuestions((prev) =>
+      resolveMatchingQuestions(prev, {
+        kind: 'field',
+        fieldKey: fu.field_key,
+        fieldLabel: fu.field_label,
+        quote: fu.verified_quote.quote,
+        source: fu.verified_quote.source_label ?? label,
+      }),
+    );
     setPendingDiff((prev) =>
       prev
         ? {
@@ -535,12 +560,21 @@ export default function App() {
   };
 
   const handleAcceptDeliverable = (pd: PromotedDeliverable) => {
+    const label = pendingDiff?.reply_source_label ?? `Client Reply #${replyRound}`;
     setDeliverables((prev) =>
       prev.map((d) =>
         d.id === pd.deliverable_id
           ? { ...d, status: 'Confirmed', quote: pd.verified_quote.quote }
           : d,
       ),
+    );
+    setQuestions((prev) =>
+      resolveMatchingQuestions(prev, {
+        kind: 'deliverable',
+        item: pd.item,
+        quote: pd.verified_quote.quote,
+        source: pd.verified_quote.source_label ?? label,
+      }),
     );
     setPendingDiff((prev) =>
       prev
@@ -579,12 +613,34 @@ export default function App() {
 
   const handleAcceptAll = () => {
     if (!pendingDiff) return;
+    const label = pendingDiff.reply_source_label ?? `Client Reply #${replyRound}`;
     pendingDiff.resolved_tensions.forEach(handleAcceptTension);
     pendingDiff.updated_brief_fields.forEach(handleAcceptField);
     pendingDiff.promoted_deliverables.forEach(handleAcceptDeliverable);
+    setQuestions((prev) =>
+      resolveMatchingQuestions(prev, { kind: 'inline_answers', source: label }),
+    );
     setPendingDiff(null);
     setReplyRound((r) => r + 1);
     showToast('All verified updates applied to brief');
+  };
+
+  const handleToggleQuestionResolved = (id: string) => {
+    if (scopeLock.locked) return;
+    setQuestions((prev) =>
+      prev.map((q) => {
+        if (q.id !== id) return q;
+        if (q.resolved) {
+          return { ...q, resolved: false, selected: q.priority === 'P0' };
+        }
+        return {
+          ...q,
+          resolved: true,
+          selected: false,
+          resolved_source: q.resolved_source ?? 'Marked resolved',
+        };
+      }),
+    );
   };
 
   const handleToggleMask = () => {
@@ -861,8 +917,18 @@ export default function App() {
     [openTensionsCount, result],
   );
 
+  const openQuestionsCount = useMemo(
+    () => questions.filter((q) => !q.resolved).length,
+    [questions],
+  );
+
+  const resolvedQuestionsCount = useMemo(
+    () => questions.filter((q) => q.resolved).length,
+    [questions],
+  );
+
   const selectedQuestionsCount = useMemo(
-    () => questions.filter((q) => q.selected).length,
+    () => questions.filter((q) => q.selected && !q.resolved).length,
     [questions],
   );
 
@@ -888,6 +954,7 @@ export default function App() {
     if (!result) return;
     if (step === 2) {
       setMode('workspace');
+      setRightTab('risks');
       return;
     }
     if (step === 3) {
@@ -898,6 +965,7 @@ export default function App() {
     if (step === 4) {
       setMode('workspace');
       setRightTab('brief');
+      setExportMenuSignal((n) => n + 1);
     }
   };
 
@@ -1007,6 +1075,7 @@ export default function App() {
                 tensionCount={openTensionsCount}
                 openItemsCount={openItemsList.length}
                 scopeLock={scopeLock}
+                openExportSignal={exportMenuSignal}
                 onOpenResolve={() => setRightTab('resolve')}
                 onRequestLockScope={handleRequestLockScope}
                 onUnlockScope={() => {
@@ -1028,6 +1097,24 @@ export default function App() {
                 ref={workspaceRef}
                 className="relative grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5"
               >
+                {isLoading && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="animate-fade-in absolute inset-0 z-30 flex items-start justify-center rounded-[14px] bg-[#0e1015]/75 pt-24 backdrop-blur-[2px]"
+                  >
+                    <div className="panel flex flex-col items-center gap-2 px-6 py-4 text-center shadow-2xl">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
+                      <p className="text-xs font-semibold text-[#e2e6ec]">Analyzing brief…</p>
+                      {slowLoading && (
+                        <p className="text-[11px] text-[#c9ab6b]">
+                          Server is waking up (15–45s on first request)…
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <ConnectorOverlay
                   containerRef={workspaceRef}
                   activeCardId={activeCardId}
@@ -1049,6 +1136,19 @@ export default function App() {
                     }
                     onSelectSample={handleSelectSample}
                     onEditOriginal={() => setMode('input')}
+                    onSelectQuote={(cardId, span, targetTab) => {
+                      if (rightTab !== 'all' && rightTab !== targetTab) {
+                        setRightTab(targetTab);
+                      }
+                      setActiveSpans([span]);
+                      setActiveCardId(cardId);
+                      window.requestAnimationFrame(() => {
+                        const target = workspaceRef.current?.querySelector(
+                          `[data-connector-card="${cardId}"]`,
+                        );
+                        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      });
+                    }}
                   />
                 </div>
 
@@ -1081,7 +1181,12 @@ export default function App() {
                           {
                             id: 'questions',
                             label: 'Questions',
-                            badge: `${selectedQuestionsCount}/${questions.length}`,
+                            badge:
+                              questions.length > 0 && openQuestionsCount === 0
+                                ? 'Done'
+                                : resolvedQuestionsCount > 0
+                                  ? `${openQuestionsCount} open`
+                                  : `${selectedQuestionsCount}/${questions.length}`,
                           },
                           {
                             id: 'resolve',
@@ -1115,10 +1220,18 @@ export default function App() {
                               <span
                                 className="rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none"
                                 style={{
-                                  backgroundColor: active
-                                    ? 'var(--tint-info)'
-                                    : 'rgba(139, 149, 165, 0.1)',
-                                  color: active ? 'var(--accent-info)' : 'var(--text-muted)',
+                                  backgroundColor:
+                                    tab.badge === 'Done'
+                                      ? 'var(--tint-success)'
+                                      : active
+                                        ? 'var(--tint-info)'
+                                        : 'rgba(139, 149, 165, 0.1)',
+                                  color:
+                                    tab.badge === 'Done'
+                                      ? 'var(--accent-success)'
+                                      : active
+                                        ? 'var(--accent-info)'
+                                        : 'var(--text-muted)',
                                 }}
                               >
                                 {tab.badge}
@@ -1174,6 +1287,24 @@ export default function App() {
                           prev.map((q) => (q.id === id ? { ...q, selected: !q.selected } : q)),
                         )
                       }
+                      onSelectPreset={(preset) =>
+                        setQuestions((prev) =>
+                          prev.map((q) =>
+                            q.resolved
+                              ? q
+                              : {
+                                  ...q,
+                                  selected:
+                                    preset === 'all'
+                                      ? true
+                                      : preset === 'none'
+                                        ? false
+                                        : q.priority === 'P0',
+                                },
+                          ),
+                        )
+                      }
+                      onToggleResolved={handleToggleQuestionResolved}
                       onEditQuestion={(id, text) =>
                         setQuestions((prev) =>
                           prev.map((q) => (q.id === id ? { ...q, question: text } : q)),
@@ -1209,7 +1340,7 @@ export default function App() {
                             ? formatQuestionsEmail(questions)
                             : formatQuestionsChat(questions);
                         if (!content) return;
-                        const count = questions.filter((q) => q.selected).length;
+                        const count = questions.filter((q) => q.selected && !q.resolved).length;
                         void copyText(
                           content,
                           `Copied ${count} question${count === 1 ? '' : 's'} (${format})`,
@@ -1217,7 +1348,7 @@ export default function App() {
                       }}
                     />
                   )}
-                  {(rightTab === 'all' || rightTab === 'resolve') && (
+                  {rightTab === 'resolve' && (
                     <ResolutionDrawer
                       activeSampleId={activeSampleId}
                       tensions={result?.feasibility_tensions ?? []}

@@ -83,7 +83,7 @@ export function DraftBriefEditor({
       className="panel overflow-hidden"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
         <div className="flex items-center gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
             Draft Brief
@@ -149,7 +149,7 @@ export function DraftBriefEditor({
       {/* Scope-Locked banner */}
       {isLocked && (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-2 text-[11px]"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-2 text-[11px]"
           style={{
             backgroundColor: 'rgba(111, 168, 137, 0.08)',
             color: 'var(--accent-success)',
@@ -168,7 +168,7 @@ export function DraftBriefEditor({
 
       {/* Mode 1: Edit */}
       {viewMode === 'edit' && (
-        <div className="divide-y divide-[#2A2E39]">
+        <div className="divide-y divide-[#242834]">
           {fields.map((field) => {
             const cardId = `brief-${field.key}`;
             const isSelected = activeCardId === cardId;
@@ -247,7 +247,7 @@ export function DraftBriefEditor({
                           disabled={isLocked}
                           value={field.value}
                           onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
-                          className="block min-w-[160px] flex-1 resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs leading-relaxed text-[#e2e6ec] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf] disabled:cursor-not-allowed disabled:opacity-70"
+                          className="textarea-autogrow block min-w-[160px] flex-1 resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs leading-relaxed text-[#e2e6ec] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf] disabled:cursor-not-allowed disabled:opacity-70"
                         />
                       )}
 
@@ -271,7 +271,7 @@ export function DraftBriefEditor({
                           <button
                             type="button"
                             onClick={() => setOpenNoteKey(field.key)}
-                            className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2 py-0.5 text-[10px] font-medium text-[#8b95a5] hover:text-[#e2e6ec]"
+                            className="rounded-full border border-[#363c4d] bg-[#1a1d25] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[#e2e6ec]"
                           >
                             + Note
                           </button>
@@ -280,14 +280,14 @@ export function DraftBriefEditor({
                     </div>
 
                     {openHistoryKey === field.key && history.length > 0 && (
-                      <div className="rounded-[6px] border border-[#2A2E39] bg-[#0e1015] p-2 text-[10px] text-[#8b95a5]">
-                        <p className="mb-1 font-semibold uppercase tracking-wider text-[#565D6D]">
+                      <div className="rounded-[6px] border border-[#242834] bg-[#0e1015] p-2 text-[10px] text-[var(--text-secondary)]">
+                        <p className="mb-1 font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           Change History
                         </p>
                         <ul className="space-y-1">
                           {history.map((h, idx) => (
                             <li key={idx}>
-                              <span className="text-[#565D6D]">{h.from}</span> →{' '}
+                              <span className="text-[var(--text-muted)]">{h.from}</span> →{' '}
                               <span className="text-[#e2e6ec]">{h.to}</span>{' '}
                               <span className="text-[#7a97bf]">({h.source})</span>
                             </li>
@@ -342,7 +342,7 @@ export function DraftBriefEditor({
           })}
 
           {/* Collapsible Deliverables Checklist */}
-          <div className="bg-[#1B1E26]/60 px-4 py-3">
+          <div className="bg-[#1a1d25]/60 px-4 py-3">
             <button
               type="button"
               onClick={() => setShowChecklist((v) => !v)}
@@ -373,7 +373,7 @@ export function DraftBriefEditor({
                   <div
                     key={d.id}
                     data-connector-card={d.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#2A2E39] bg-[#14161C] px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#242834] bg-[#14171e] px-3 py-2 text-xs"
                   >
                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                       <input
@@ -381,7 +381,7 @@ export function DraftBriefEditor({
                         disabled={isLocked}
                         checked={d.status === 'Confirmed'}
                         onChange={() => onToggleDeliverable(d.id)}
-                        className="h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0e1015] accent-[#6fa889] disabled:opacity-60"
+                        className="h-4 w-4 shrink-0 rounded border-[#363c4d] bg-[#0e1015] accent-[#6fa889] disabled:opacity-60"
                       />
                       <span
                         className={
@@ -434,7 +434,7 @@ export function DraftBriefEditor({
                       value={newDeliverable}
                       onChange={(e) => setNewDeliverable(e.target.value)}
                       placeholder="Add a deliverable item (Builder-Added)…"
-                      className="flex-1 rounded-full border border-[#2A2E39] bg-[#14161C] px-3 py-1.5 text-xs text-[#e2e6ec] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none"
+                      className="flex-1 rounded-full border border-[#242834] bg-[#14171e] px-3 py-1.5 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#363c4d] focus:outline-none"
                     />
                     <button type="submit" className="btn-secondary">
                       <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -459,7 +459,7 @@ export function DraftBriefEditor({
             </button>
           </div>
           <pre
-            className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] border border-[#2A2E39] bg-[#14161C] p-3 font-mono text-xs leading-relaxed"
+            className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] border border-[#242834] bg-[#14171e] p-3 font-mono text-xs leading-relaxed"
             style={{ color: 'var(--accent-success)' }}
           >
             {markdownString}
@@ -511,7 +511,7 @@ export function DraftBriefEditor({
                   ) : (
                     <span
                       className="h-3 w-3 shrink-0 rounded-full border"
-                      style={{ borderColor: 'var(--accent-danger)' }}
+                      style={{ borderColor: 'var(--accent-warning)' }}
                     />
                   )}
                   <span className={d.status === 'Confirmed' ? 'text-[#e2e6ec]' : 'text-[#8b95a5]'}>

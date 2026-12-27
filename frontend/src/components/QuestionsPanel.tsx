@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Edit3,
+  Eye,
   Loader2,
   Mail,
   MessageSquare,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import type { EditableQuestion, QuestionPriority } from '../types/brief';
+import { formatQuestionsChat, formatQuestionsEmail } from '../utils/formatters';
 
 interface QuestionsPanelProps {
   questions: EditableQuestion[];
@@ -19,6 +24,8 @@ interface QuestionsPanelProps {
   onEditQuestion: (id: string, text: string) => void;
   onAnswerChange?: (id: string, answer: string) => void;
   onApplyInlineAnswers?: () => void;
+  onSelectPreset?: (preset: 'all' | 'p0' | 'none') => void;
+  onToggleResolved?: (id: string) => void;
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
   onCopyQuestions: (format: 'email' | 'chat') => void;
@@ -32,19 +39,29 @@ export function QuestionsPanel({
   onEditQuestion,
   onAnswerChange,
   onApplyInlineAnswers,
+  onSelectPreset,
+  onToggleResolved,
   onAddQuestion,
   onRemoveQuestion,
   onCopyQuestions,
 }: QuestionsPanelProps) {
   const [format, setFormat] = useState<'email' | 'chat'>('email');
+  const [showPreview, setShowPreview] = useState(false);
+  const [showResolved, setShowResolved] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedAnswerIds, setExpandedAnswerIds] = useState<Record<string, boolean>>({});
   const [showAdd, setShowAdd] = useState(false);
   const [newQText, setNewQText] = useState('');
   const [newQPriority, setNewQPriority] = useState<QuestionPriority>('P0');
 
-  const selectedCount = questions.filter((q) => q.selected).length;
-  const answeredCount = questions.filter((q) => (q.inline_answer ?? '').trim().length > 0).length;
+  const openQuestions = useMemo(() => questions.filter((q) => !q.resolved), [questions]);
+  const resolvedQuestions = useMemo(() => questions.filter((q) => q.resolved), [questions]);
+  const selectedCount = openQuestions.filter((q) => q.selected).length;
+  const answeredCount = openQuestions.filter((q) => (q.inline_answer ?? '').trim().length > 0).length;
+  const formattedPreview = useMemo(
+    () => (format === 'email' ? formatQuestionsEmail(questions) : formatQuestionsChat(questions)),
+    [format, questions],
+  );
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,20 +77,63 @@ export function QuestionsPanel({
       aria-label="Prioritized client questions"
       className="panel overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
-          Client Questions (P0 / P1)
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
+            Client Questions (P0 / P1)
+          </h2>
+          {resolvedQuestions.length > 0 && (
+            <span
+              className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium leading-none"
+              style={{
+                borderColor: 'var(--border-success)',
+                backgroundColor: 'var(--tint-success)',
+                color: 'var(--accent-success)',
+              }}
+            >
+              {openQuestions.length === 0
+                ? 'All resolved'
+                : `${resolvedQuestions.length}/${questions.length} resolved`}
+            </span>
+          )}
+          {onSelectPreset && openQuestions.length > 0 && (
+            <div className="flex items-center gap-1 text-[10px] font-medium text-[var(--text-muted)]">
+              <button
+                type="button"
+                onClick={() => onSelectPreset('all')}
+                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+              >
+                All
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => onSelectPreset('p0')}
+                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+              >
+                P0 only
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => onSelectPreset('none')}
+                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+              >
+                None
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0e1015] p-[3px]">
+          <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]">
             <button
               type="button"
               onClick={() => setFormat('email')}
               className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                 format === 'email'
-                  ? 'bg-[#2A2E39] text-[#e2e6ec]'
-                  : 'text-[#8b95a5] hover:text-[#e2e6ec]'
+                  ? 'bg-[#242834] text-[#e2e6ec]'
+                  : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
               }`}
             >
               <Mail className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -84,8 +144,8 @@ export function QuestionsPanel({
               onClick={() => setFormat('chat')}
               className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                 format === 'chat'
-                  ? 'bg-[#2A2E39] text-[#e2e6ec]'
-                  : 'text-[#8b95a5] hover:text-[#e2e6ec]'
+                  ? 'bg-[#242834] text-[#e2e6ec]'
+                  : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
               }`}
             >
               <MessageSquare className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -106,7 +166,21 @@ export function QuestionsPanel({
       </div>
 
       <div className="space-y-2 p-4">
-        {questions.map((q) => {
+        {openQuestions.length === 0 && resolvedQuestions.length > 0 && (
+          <div
+            className="flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-xs"
+            style={{
+              borderColor: 'var(--border-success)',
+              backgroundColor: 'var(--tint-success)',
+              color: 'var(--accent-success)',
+            }}
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            All client questions have been resolved.
+          </div>
+        )}
+
+        {openQuestions.map((q) => {
           const isCustom = q.id.startsWith('q-custom-');
           return (
             <div
@@ -150,31 +224,53 @@ export function QuestionsPanel({
                     </div>
                   ) : (
                     <label htmlFor={`select-${q.id}`} className="block cursor-pointer">
-                      <span
-                        className="mr-1.5 font-mono text-[11px] font-semibold"
-                        style={{
-                          color:
-                            q.priority === 'P0'
-                              ? 'var(--accent-danger)'
-                              : 'var(--text-secondary)',
-                        }}
-                      >
-                        {q.priority}
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="font-mono text-[11px] font-semibold"
+                          style={{
+                            color:
+                              q.priority === 'P0'
+                                ? 'var(--accent-danger)'
+                                : 'var(--text-secondary)',
+                          }}
+                        >
+                          {q.priority}
+                        </span>
+                        <span className="rounded bg-[#0e1015] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                          {q.risk_type}
+                        </span>
+                        <span className={q.selected ? 'text-[#e2e6ec]' : 'text-[var(--text-secondary)]'}>
+                          {q.question}
+                        </span>
                       </span>
-                      <span className={q.selected ? 'text-[#e2e6ec]' : 'text-[#8b95a5]'}>
-                        {q.question}
-                      </span>
+                      {q.reason && (
+                        <span className="mt-1 block text-[11px] leading-snug text-[var(--text-muted)]">
+                          {q.reason}
+                        </span>
+                      )}
                     </label>
                   )}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                  {onToggleResolved && (
+                    <button
+                      type="button"
+                      disabled={scopeLocked}
+                      onClick={() => onToggleResolved(q.id)}
+                      aria-label="Mark question resolved"
+                      title="Mark resolved"
+                      className="rounded p-1 text-[var(--text-muted)] hover:text-[#6fa889] disabled:opacity-40"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={scopeLocked}
                     onClick={() => setEditingId(editingId === q.id ? null : q.id)}
                     aria-label="Edit question"
-                    className="rounded p-1 text-[#565D6D] hover:text-[#e2e6ec] disabled:opacity-40"
+                    className="rounded p-1 text-[var(--text-muted)] hover:text-[#e2e6ec] disabled:opacity-40"
                   >
                     <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                   </button>
@@ -184,7 +280,7 @@ export function QuestionsPanel({
                       disabled={scopeLocked}
                       onClick={() => onRemoveQuestion(q.id)}
                       aria-label="Remove question"
-                      className="rounded p-1 text-[#565D6D] hover:text-[#c47a78] disabled:opacity-40"
+                      className="rounded p-1 text-[var(--text-muted)] hover:text-[#c47a78] disabled:opacity-40"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -248,7 +344,114 @@ export function QuestionsPanel({
           </form>
         )}
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A2E39] pt-3">
+        {showPreview && (
+          <div className="rounded-[10px] border border-[#242834] bg-[#0d0f14] p-3">
+            <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <span>{format === 'email' ? 'Email Preview' : 'Chat Preview'}</span>
+              <span className="font-mono font-normal normal-case">
+                {selectedCount} question{selectedCount === 1 ? '' : 's'}
+              </span>
+            </div>
+            {formattedPreview ? (
+              <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-[var(--text-secondary)]">
+                {formattedPreview}
+              </pre>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">
+                Select at least one question to preview the message.
+              </p>
+            )}
+          </div>
+        )}
+
+        {resolvedQuestions.length > 0 && (
+          <div className="border-t border-[#242834] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowResolved((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] hover:text-[#e2e6ec]"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                  style={{ color: 'var(--accent-success)' }}
+                  aria-hidden="true"
+                />
+                Resolved Questions ({resolvedQuestions.length})
+              </span>
+              {showResolved ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+
+            {showResolved && (
+              <div className="mt-2 space-y-2">
+                {resolvedQuestions.map((q) => (
+                  <div
+                    key={q.id}
+                    className="space-y-1.5 rounded-[10px] border border-[#242834] bg-[#0d0f14]/60 px-3 py-2.5 opacity-85"
+                    style={{ borderLeft: '3px solid var(--accent-success)' }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 text-xs leading-relaxed">
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          <span
+                            className="rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase leading-none"
+                            style={{
+                              borderColor: 'var(--border-success)',
+                              backgroundColor: 'var(--tint-success)',
+                              color: 'var(--accent-success)',
+                            }}
+                          >
+                            Resolved
+                          </span>
+                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {q.priority}
+                          </span>
+                          <span className="text-[var(--text-secondary)] line-through decoration-[#363c4d]">
+                            {q.question}
+                          </span>
+                        </span>
+                      </div>
+                      {onToggleResolved && (
+                        <button
+                          type="button"
+                          disabled={scopeLocked}
+                          onClick={() => onToggleResolved(q.id)}
+                          aria-label="Reopen question"
+                          className="btn-ghost h-[24px] shrink-0 px-2 text-[10px] text-[var(--text-muted)] hover:text-[#e2e6ec]"
+                        >
+                          <RotateCcw className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                          Reopen
+                        </button>
+                      )}
+                    </div>
+
+                    {(q.resolved_quote || q.resolved_source) && (
+                      <div className="rounded-[6px] border border-[#6fa889]/25 bg-[#0e1015] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                        {q.resolved_quote && (
+                          <span className="italic text-[#e2e6ec]">
+                            &ldquo;{q.resolved_quote}&rdquo;
+                          </span>
+                        )}
+                        {q.resolved_source && (
+                          <span className="ml-1.5 font-mono text-[10px] text-[#6fa889]">
+                            — {q.resolved_source}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#242834] pt-3">
           <div className="flex flex-wrap items-center gap-2">
             {onApplyInlineAnswers && answeredCount > 0 && (
               <button
@@ -279,10 +482,19 @@ export function QuestionsPanel({
               <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               Copy Questions ({format === 'email' ? 'Email' : 'Chat'})
             </button>
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              className="btn-ghost h-[36px] px-2.5 text-xs"
+            >
+              <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              {showPreview ? 'Hide preview' : 'Preview'}
+            </button>
           </div>
 
-          <span className="font-mono text-[11px] text-[#8b95a5] tabular-nums">
-            {selectedCount} of {questions.length} selected
+          <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
+            {selectedCount} of {openQuestions.length} open selected
+            {resolvedQuestions.length > 0 ? ` · ${resolvedQuestions.length} resolved` : ''}
           </span>
         </div>
       </div>

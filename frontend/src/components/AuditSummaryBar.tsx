@@ -22,6 +22,7 @@ interface AuditSummaryBarProps {
   tensionCount: number;
   openItemsCount: number;
   scopeLock: ScopeLockState;
+  openExportSignal?: number;
   onOpenResolve: () => void;
   onRequestLockScope: () => void;
   onUnlockScope: () => void;
@@ -38,6 +39,7 @@ export function AuditSummaryBar({
   tensionCount,
   openItemsCount,
   scopeLock,
+  openExportSignal = 0,
   onOpenResolve,
   onRequestLockScope,
   onUnlockScope,
@@ -47,7 +49,15 @@ export function AuditSummaryBar({
   onCopyMarkdown,
 }: AuditSummaryBarProps) {
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const barRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (openExportSignal > 0) {
+      setShowExportMenu(true);
+      barRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [openExportSignal]);
 
   const totalClaims = summary.verified_quotes_count + summary.filtered_claims_count;
   const verifyRate =
@@ -104,6 +114,7 @@ export function AuditSummaryBar({
 
   return (
     <div
+      ref={barRef}
       aria-label="Workspace summary and actions"
       className="panel flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
     >
@@ -224,7 +235,7 @@ export function AuditSummaryBar({
 
           <span className="text-[#2a2f3d]" aria-hidden="true">•</span>
 
-          <span className="font-mono tabular-nums text-[#636d7e]">
+          <span className="font-mono tabular-nums text-[var(--text-muted)]">
             {summary.input_char_count.toLocaleString()} chars
           </span>
         </div>

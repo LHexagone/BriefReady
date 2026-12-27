@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileCheck2, X } from 'lucide-react';
 
 interface InfoModalProps {
@@ -81,14 +81,48 @@ const TEAM_MEMBERS = [
 
 export function InfoModal({ open, onClose }: InfoModalProps) {
   const [tab, setTab] = useState<'comparison' | 'pipeline' | 'team'>('comparison');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    const getFocusable = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+        : [];
+
+    getFocusable()[0]?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+        const firstEl = focusable[0];
+        const lastEl = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === firstEl) {
+          e.preventDefault();
+          lastEl.focus();
+        } else if (!e.shiftKey && document.activeElement === lastEl) {
+          e.preventDefault();
+          firstEl.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previouslyFocusedRef.current?.focus();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -102,20 +136,21 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         className="panel flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#2A2E39] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#242834] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E4452] bg-[#1B1E26] text-[#e2e6ec]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363c4d] bg-[#1a1d25] text-[#e2e6ec]">
               <FileCheck2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[#e2e6ec]">
                 How BriefReady works
               </h2>
-              <p className="text-[11px] text-[#8b95a5]">
+              <p className="text-[11px] text-[var(--text-secondary)]">
                 Zero silent guesses · Verified quote offsets
               </p>
             </div>
@@ -124,15 +159,15 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-[#8b95a5] hover:bg-[#1B1E26] hover:text-[#e2e6ec]"
+            className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[#1a1d25] hover:text-[#e2e6ec]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
         {/* Segmented tabs */}
-        <div className="border-b border-[#2A2E39] bg-[#1B1E26] px-5 py-2.5">
-          <div className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0e1015] p-[3px]">
+        <div className="border-b border-[#242834] bg-[#1a1d25] px-5 py-2.5">
+          <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]">
             {[
               { id: 'comparison', label: 'vs. Chatbot' },
               { id: 'pipeline', label: '3-Step Pipeline' },
@@ -144,8 +179,8 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
                 onClick={() => setTab(t.id as 'comparison' | 'pipeline' | 'team')}
                 className={`rounded-[6px] px-3 py-1 text-xs font-medium transition ${
                   tab === t.id
-                    ? 'bg-[#2A2E39] text-[#e2e6ec]'
-                    : 'text-[#8b95a5] hover:text-[#e2e6ec]'
+                    ? 'bg-[#242834] text-[#e2e6ec]'
+                    : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
                 }`}
               >
                 {t.label}
@@ -155,31 +190,31 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
         </div>
 
         {/* Body */}
-        <div className="space-y-4 overflow-y-auto p-5 text-xs text-[#8b95a5]">
+        <div className="space-y-4 overflow-y-auto p-5 text-xs text-[var(--text-secondary)]">
           {tab === 'comparison' && (
             <div className="space-y-4">
               <p>
                 Comparing a standard AI chatbot against BriefReady on{' '}
                 <strong className="text-[#e2e6ec]">&ldquo;Build a modern website quickly.&rdquo;</strong>
               </p>
-              <div className="overflow-x-auto rounded-[10px] border border-[#2A2E39]">
+              <div className="overflow-x-auto rounded-[10px] border border-[#242834]">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#2A2E39] bg-[#1B1E26] text-[#e2e6ec]">
+                    <tr className="border-b border-[#242834] bg-[#1a1d25] text-[#e2e6ec]">
                       <th className="px-3 py-2 font-medium">Detail</th>
-                      <th className="px-3 py-2 font-medium text-[#8b95a5]">Standard Chatbot</th>
+                      <th className="px-3 py-2 font-medium text-[var(--text-secondary)]">Standard Chatbot</th>
                       <th className="px-3 py-2 font-medium" style={{ color: 'var(--accent-success)' }}>
                         BriefReady
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#2A2E39]">
+                  <tbody className="divide-y divide-[#242834]">
                     {CHATBOT_COMPARISON.map((row) => (
                       <tr key={row.detail} className="align-top">
                         <td className="whitespace-nowrap px-3 py-2 font-medium text-[#e2e6ec]">
                           {row.detail}
                         </td>
-                        <td className="px-3 py-2 text-[#8b95a5]">{row.chatbot}</td>
+                        <td className="px-3 py-2 text-[var(--text-secondary)]">{row.chatbot}</td>
                         <td
                           className="px-3 py-2"
                           style={{
@@ -197,7 +232,7 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="card p-3">
                   <div className="font-mono text-base font-semibold text-[#e2e6ec]">&lt; 3 min</div>
-                  <div className="mt-0.5 text-[11px] text-[#8b95a5]">From 30–45 min</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">From 30–45 min</div>
                 </div>
                 <div className="card p-3">
                   <div
@@ -206,7 +241,7 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
                   >
                     100%
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#8b95a5]">Verbatim quotes</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">Verbatim quotes</div>
                 </div>
                 <div className="card p-3">
                   <div
@@ -215,7 +250,7 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
                   >
                     0%
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#8b95a5]">Silent guesses</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">Silent guesses</div>
                 </div>
               </div>
             </div>
@@ -238,7 +273,7 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
                     </span>
                     <h3 className="text-xs font-semibold text-[#e2e6ec]">{s.title}</h3>
                   </div>
-                  <p className="mt-1.5 leading-relaxed text-[#8b95a5]">{s.desc}</p>
+                  <p className="mt-1.5 leading-relaxed text-[var(--text-secondary)]">{s.desc}</p>
                 </div>
               ))}
             </div>
@@ -261,8 +296,8 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
                       {m.split}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[11px] font-medium text-[#8b95a5]">{m.role}</div>
-                  <p className="mt-1.5 leading-relaxed text-[#565D6D]">{m.details}</p>
+                  <div className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">{m.role}</div>
+                  <p className="mt-1.5 leading-relaxed text-[var(--text-muted)]">{m.details}</p>
                 </div>
               ))}
             </div>

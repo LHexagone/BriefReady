@@ -151,6 +151,9 @@ export interface EditableDeliverable extends DeliverableItem {
 export interface EditableQuestion extends ClientQuestion {
   selected: boolean;
   inline_answer?: string;
+  resolved?: boolean;
+  resolved_quote?: string;
+  resolved_source?: string;
 }
 
 export interface HighlightSpan {

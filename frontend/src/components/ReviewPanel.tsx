@@ -45,7 +45,7 @@ export function ReviewPanel({
       aria-labelledby="tensions-heading"
       className="panel overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
         <h2
           id="tensions-heading"
           className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]"
@@ -172,7 +172,7 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_a, end: t.end_a }], t.id)}
-                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#8b95a5] hover:text-[#e2e6ec]"
+                    className="rounded-full border border-[#363c4d] bg-[#14171e] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[#e2e6ec]"
                   >
                     &ldquo;{t.quote_a}&rdquo;
                     {t.source_label_a && (
@@ -184,7 +184,7 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_b, end: t.end_b }], t.id)}
-                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#8b95a5] hover:text-[#e2e6ec]"
+                    className="rounded-full border border-[#363c4d] bg-[#14171e] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[#e2e6ec]"
                   >
                     &ldquo;{t.quote_b}&rdquo;
                     {t.source_label_b && (
@@ -201,7 +201,7 @@ export function ReviewPanel({
         {hasVague && (
           <div className={`space-y-2 ${hasTensions ? 'border-t border-[#242834] pt-3' : ''}`}>
             {hasTensions && (
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#636d7e]">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Vague Wording to Clarify ({data.vague_terms.length})
               </h3>
             )}
@@ -259,13 +259,13 @@ export function ReviewPanel({
         )}
 
         {showAllReqs && (
-          <div className="space-y-2.5 border-t border-[#2A2E39] pt-3">
+          <div className="space-y-2.5 border-t border-[#242834] pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#565D6D]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Verified Requirements
               </span>
               <div
-                className="flex flex-wrap gap-0.5 rounded-[8px] border border-[#2A2E39] bg-[#0e1015] p-[2px]"
+                className="flex flex-wrap gap-0.5 rounded-[8px] border border-[#242834] bg-[#0e1015] p-[2px]"
                 role="group"
                 aria-label="Filter requirements by status"
               >
@@ -281,8 +281,8 @@ export function ReviewPanel({
                       onClick={() => setStatusFilter(status)}
                       className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                         statusFilter === status
-                          ? 'bg-[#2A2E39] text-[#e2e6ec]'
-                          : 'text-[#8b95a5] hover:text-[#e2e6ec]'
+                          ? 'bg-[#242834] text-[#e2e6ec]'
+                          : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
                       }`}
                     >
                       {status} <span className="opacity-70">({count})</span>
@@ -294,7 +294,7 @@ export function ReviewPanel({
 
             <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
               {filteredReqs.length === 0 ? (
-                <p className="rounded-[10px] border border-dashed border-[#2A2E39] p-3 text-center text-xs text-[#565D6D]">
+                <p className="rounded-[10px] border border-dashed border-[#242834] p-3 text-center text-xs text-[var(--text-muted)]">
                   No requirements match this filter.
                 </p>
               ) : (
@@ -311,7 +311,7 @@ export function ReviewPanel({
                         hasSpan &&
                         onHighlight([{ start: req.start_index!, end: req.end_index! }], req.id)
                       }
-                      className="card flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:border-[#3E4452] disabled:cursor-default disabled:opacity-90"
+                      className="card flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-xs transition hover:border-[#363c4d] disabled:cursor-default disabled:opacity-90"
                       style={{
                         borderColor: isSelected
                           ? 'var(--accent-info)'
@@ -319,7 +319,7 @@ export function ReviewPanel({
                       }}
                     >
                       <div className="min-w-0">
-                        <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#565D6D]">
+                        <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                           {req.type}
                         </span>
                         <span className="text-[#e2e6ec]">{req.summary}</span>

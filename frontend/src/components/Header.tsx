@@ -79,7 +79,7 @@ export function Header({
               <span className="text-sm font-semibold tracking-tight text-[#e2e6ec]">
                 BriefReady
               </span>
-              <span className="hidden text-[11px] font-medium text-[#636d7e] xl:inline">
+              <span className="hidden text-[11px] font-medium text-[var(--text-muted)] xl:inline">
                 Scope checker
               </span>
             </div>

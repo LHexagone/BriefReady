@@ -20,6 +20,8 @@ interface RawMark {
   kind: HighlightKind;
   priority: number;
   label?: string;
+  cardId?: string;
+  targetTab?: 'risks' | 'brief';
 }
 
 interface TextSegment {
@@ -29,6 +31,8 @@ interface TextSegment {
   kind: HighlightKind | null;
   isActive: boolean;
   label?: string;
+  cardId?: string;
+  targetTab?: 'risks' | 'brief';
 }
 
 interface QuoteHighlighterProps {
@@ -39,6 +43,7 @@ interface QuoteHighlighterProps {
   onCopyOriginal: () => void;
   onSelectSample: (sampleId: string) => void;
   onEditOriginal: () => void;
+  onSelectQuote?: (cardId: string, span: HighlightSpan, targetTab: 'risks' | 'brief') => void;
 }
 
 function buildSegments(
@@ -74,11 +79,15 @@ function buildSegments(
     let bestKind: HighlightKind | null = null;
     let bestPriority = -1;
     let bestLabel: string | undefined;
+    let bestCardId: string | undefined;
+    let bestTargetTab: 'risks' | 'brief' | undefined;
     for (const m of marks) {
       if (m.start <= start && m.end >= end && m.priority > bestPriority) {
         bestKind = m.kind;
         bestPriority = m.priority;
         bestLabel = m.label;
+        bestCardId = m.cardId;
+        bestTargetTab = m.targetTab;
       }
     }
 
@@ -91,6 +100,8 @@ function buildSegments(
       kind: bestKind,
       isActive,
       label: bestLabel,
+      cardId: bestCardId,
+      targetTab: bestTargetTab,
     });
   }
 
@@ -131,9 +142,12 @@ export function QuoteHighlighter({
   onCopyOriginal,
   onSelectSample,
   onEditOriginal,
+  onSelectQuote,
 }: QuoteHighlighterProps) {
   const activeRef = useRef<HTMLElement | null>(null);
-  const [mobileOpen, setMobileOpen] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true),
+  );
 
   const piiPreview = useMemo(
     () => (maskEnabled ? maskPII(data.normalized_text) : null),
@@ -157,6 +171,8 @@ export function QuoteHighlighter({
             end: req.end_index,
             kind: 'confirmed',
             priority: 1,
+            cardId: req.id,
+            targetTab: 'risks',
           });
         } else if (req.status === 'Unclear') {
           marks.push({
@@ -164,18 +180,41 @@ export function QuoteHighlighter({
             end: req.end_index,
             kind: 'unclear',
             priority: 2,
+            cardId: req.id,
+            targetTab: 'risks',
           });
         }
       }
     }
 
     for (const vt of data.vague_terms) {
-      marks.push({ start: vt.start_index, end: vt.end_index, kind: 'unclear', priority: 2 });
+      marks.push({
+        start: vt.start_index,
+        end: vt.end_index,
+        kind: 'unclear',
+        priority: 2,
+        cardId: vt.id,
+        targetTab: 'risks',
+      });
     }
 
     for (const t of data.feasibility_tensions) {
-      marks.push({ start: t.start_a, end: t.end_a, kind: 'tension', priority: 3 });
-      marks.push({ start: t.start_b, end: t.end_b, kind: 'tension', priority: 3 });
+      marks.push({
+        start: t.start_a,
+        end: t.end_a,
+        kind: 'tension',
+        priority: 3,
+        cardId: t.id,
+        targetTab: 'risks',
+      });
+      marks.push({
+        start: t.start_b,
+        end: t.end_b,
+        kind: 'tension',
+        priority: 3,
+        cardId: t.id,
+        targetTab: 'risks',
+      });
     }
 
     const sourceText = data.normalized_text;
@@ -245,13 +284,35 @@ export function QuoteHighlighter({
             borderRadius: '4px',
           };
 
+      const isInteractive = Boolean(onSelectQuote && seg.cardId && seg.targetTab);
+
       return (
         <mark
           key={`${seg.start}-${seg.end}`}
           ref={shouldAttachRef ? activeRef : undefined}
           data-active-highlight={shouldAttachRef ? 'true' : undefined}
           style={style}
-          className={seg.isActive ? 'highlight-active' : ''}
+          role={isInteractive ? 'button' : undefined}
+          tabIndex={isInteractive ? 0 : undefined}
+          title={isInteractive ? 'Jump to linked finding' : undefined}
+          onClick={
+            isInteractive
+              ? () => onSelectQuote?.(seg.cardId!, { start: seg.start, end: seg.end }, seg.targetTab!)
+              : undefined
+          }
+          onKeyDown={
+            isInteractive
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectQuote?.(seg.cardId!, { start: seg.start, end: seg.end }, seg.targetTab!);
+                  }
+                }
+              : undefined
+          }
+          className={`${seg.isActive ? 'highlight-active' : ''} ${
+            isInteractive ? 'cursor-pointer transition hover:brightness-125 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#7a97bf]' : ''
+          }`}
         >
           {seg.text}
         </mark>
@@ -264,13 +325,13 @@ export function QuoteHighlighter({
       className="panel flex flex-col overflow-hidden lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-5.5rem)]"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
             Client Request
           </h2>
           {hasMultipleSegments && (
-            <span className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2 py-0.5 font-mono text-[10px] text-[#8b95a5]">
+            <span className="rounded-full border border-[#363c4d] bg-[#1a1d25] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
               {sourceGroups.length} segments
             </span>
           )}
@@ -279,7 +340,7 @@ export function QuoteHighlighter({
             onClick={onCopyOriginal}
             title="Copy message text"
             aria-label="Copy original client request"
-            className="rounded p-1 text-[#8b95a5] hover:bg-[#1B1E26] hover:text-[#e2e6ec]"
+            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[#1a1d25] hover:text-[#e2e6ec]"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -298,7 +359,7 @@ export function QuoteHighlighter({
               }
             }}
             aria-label="Switch sample client message"
-            className="h-[28px] cursor-pointer rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 text-[11px] font-medium text-[#8b95a5] focus:border-[#7a97bf] focus:outline-none"
+            className="h-[28px] cursor-pointer rounded-full border border-[#363c4d] bg-[#1a1d25] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] focus:border-[#7a97bf] focus:outline-none"
           >
             <option value="" disabled>
               Load sample…
@@ -326,6 +387,17 @@ export function QuoteHighlighter({
           </button>
         </div>
       </div>
+
+      {!mobileOpen && (
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs text-[var(--text-secondary)] lg:hidden"
+        >
+          <span className="truncate">{data.normalized_text}</span>
+          <span className="shrink-0 font-medium text-[#7a97bf]">Show message</span>
+        </button>
+      )}
 
       <div className={`${mobileOpen ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:flex`}>
         {/* Legend + Linked quote pill + Edit */}
@@ -375,7 +447,10 @@ export function QuoteHighlighter({
         </div>
 
         {/* Highlighted body (grouped by source_label when multi-segment) */}
-        <div className="min-h-0 max-h-72 flex-1 overflow-y-auto p-4 lg:max-h-[calc(100vh-14.5rem)]">
+        <div
+          data-quote-scroll-container="true"
+          className="min-h-0 max-h-72 flex-1 overflow-y-auto p-4 lg:max-h-[calc(100vh-14.5rem)]"
+        >
           {(data.pii_redacted_server_side || (maskEnabled && totalRedacted > 0)) && (
             <div
               className="mb-3 flex items-center gap-2 rounded-[8px] border border-[#242834] px-3 py-1.5 text-[11px]"
@@ -419,14 +494,14 @@ export function QuoteHighlighter({
                   <div
                     key={group.segment_id}
                     data-segment-id={group.segment_id}
-                    className="rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-3.5"
+                    className="rounded-[10px] border border-[#242834] bg-[#1a1d25] p-3.5"
                   >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] pb-1.5 text-[11px]">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] pb-1.5 text-[11px]">
                       <span className="font-semibold text-[#7a97bf]">
                         {group.source_label}
                       </span>
                       {group.timestamp_optional && (
-                        <span className="font-mono text-[10px] text-[#565D6D]">
+                        <span className="font-mono text-[10px] text-[var(--text-muted)]">
                           {group.timestamp_optional}
                         </span>
                       )}

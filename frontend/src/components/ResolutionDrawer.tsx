@@ -87,7 +87,7 @@ export function ResolutionDrawer({
       <div className="space-y-4 p-4">
           {/* Open items summary */}
           <div className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#565D6D]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Active Open Items ({openTensions.length + tbcFields.length})
             </h3>
             {openTensions.length === 0 && tbcFields.length === 0 ? (
@@ -121,7 +121,7 @@ export function ResolutionDrawer({
                 {tbcFields.map((f) => (
                   <span
                     key={f.key}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1 text-[11px] text-[#8b95a5]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#363c4d] bg-[#1a1d25] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
                   >
                     {f.label} (TBC)
                   </span>
@@ -153,9 +153,20 @@ export function ResolutionDrawer({
               id="client-reply-textarea"
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  (e.ctrlKey || e.metaKey) &&
+                  e.key === 'Enter' &&
+                  !isResolving &&
+                  (replyText.trim().length > 0 || inlineAnsweredCount > 0)
+                ) {
+                  e.preventDefault();
+                  onRunResolve(replyText);
+                }
+              }}
               rows={5}
               placeholder="Paste the client's follow-up email or WhatsApp reply here…"
-              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#e2e6ec] placeholder:text-[#636d7e] focus:border-[#7a97bf] focus:outline-none"
+              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
             />
 
             {inlineAnsweredCount > 0 && (
@@ -220,7 +231,7 @@ export function ResolutionDrawer({
               </div>
 
               {!hasDiffItems && (
-                <p className="rounded-[10px] border border-dashed border-[#2A2E39] p-4 text-center text-xs text-[#8b95a5]">
+                <p className="rounded-[10px] border border-dashed border-[#242834] p-4 text-center text-xs text-[var(--text-secondary)]">
                   No new verified updates found in that reply. Try adding specific dates, scope decisions, budget, or ownership details.
                 </p>
               )}
@@ -257,7 +268,7 @@ export function ResolutionDrawer({
                   <blockquote className="rounded border-l-2 border-[#6fa889] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                     &ldquo;{rt.verified_quote.quote}&rdquo;
                     {rt.verified_quote.source_label && (
-                      <span className="ml-1.5 not-italic text-[#565D6D]">
+                      <span className="ml-1.5 not-italic text-[var(--text-muted)]">
                         — {rt.verified_quote.source_label}
                       </span>
                     )}
@@ -294,9 +305,9 @@ export function ResolutionDrawer({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                    <div className="rounded-[6px] border border-[#2A2E39] bg-[#0e1015] p-2">
-                      <span className="block text-[10px] uppercase text-[#565D6D]">Previous</span>
-                      <span className="text-[#8b95a5]">{fu.previous_value}</span>
+                    <div className="rounded-[6px] border border-[#242834] bg-[#0e1015] p-2">
+                      <span className="block text-[10px] uppercase text-[var(--text-muted)]">Previous</span>
+                      <span className="text-[var(--text-secondary)]">{fu.previous_value}</span>
                     </div>
                     <div className="rounded-[6px] border border-[#7a97bf]/40 bg-[#0e1015] p-2">
                       <span className="block text-[10px] uppercase text-[#7a97bf]">Proposed (Client-Stated)</span>
@@ -311,7 +322,7 @@ export function ResolutionDrawer({
                   <blockquote className="rounded border-l-2 border-[#7a97bf] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                     &ldquo;{fu.verified_quote.quote}&rdquo;
                     {fu.verified_quote.source_label && (
-                      <span className="ml-1.5 not-italic text-[#565D6D]">
+                      <span className="ml-1.5 not-italic text-[var(--text-muted)]">
                         — {fu.verified_quote.source_label}
                       </span>
                     )}

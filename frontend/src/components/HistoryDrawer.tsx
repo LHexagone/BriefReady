@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GitCompare, History, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import type { WorkspaceSnapshot } from '../types/brief';
 
@@ -31,6 +32,25 @@ export function HistoryDrawer({
 }: HistoryDrawerProps) {
   const [snapName, setSnapName] = useState('Initial Review');
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [diffModalOpen, setDiffModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!diffModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setDiffModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [diffModalOpen]);
+
+  useEffect(() => {
+    if (!open && diffModalOpen) {
+      setDiffModalOpen(false);
+    }
+  }, [open, diffModalOpen]);
 
   if (!open) return null;
 
@@ -225,53 +245,100 @@ export function HistoryDrawer({
           )}
         </div>
 
-        {/* Revision Diff */}
+        {/* Revision Diff Launcher */}
         {snapA && snapB && (
-          <div className="space-y-2 border-t border-[#242834] pt-3">
-            <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#e2e6ec]">
+          <div className="border-t border-[#242834] pt-3">
+            <button
+              type="button"
+              onClick={() => setDiffModalOpen(true)}
+              className="btn-secondary h-[32px] w-full justify-center text-xs"
+            >
               <GitCompare className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
-              Diff: {snapA.name} vs. {snapB.name}
-            </h3>
-            <div className="overflow-x-auto rounded-[8px] border border-[#242834]">
-              <table className="w-full text-left text-[10px]">
-                <thead className="bg-[#0d0f14] text-[#636d7e]">
-                  <tr>
-                    <th className="p-1.5">Field</th>
-                    <th className="p-1.5">{snapA.name}</th>
-                    <th className="p-1.5">{snapB.name}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#242834]">
-                  {snapA.workspace.briefFields.map((fa) => {
-                    const fb = snapB.workspace.briefFields.find((x) => x.key === fa.key);
-                    const changed = fb && (fa.value !== fb.value || fa.authorship !== fb.authorship);
-                    return (
-                      <tr
-                        key={fa.key}
-                        style={{
-                          backgroundColor: changed ? 'rgba(122, 151, 191, 0.08)' : undefined,
-                        }}
-                      >
-                        <td className="p-1.5 font-semibold text-[#e2e6ec]">{fa.label}</td>
-                        <td className="p-1.5 text-[#8b95a5]">
-                          {fa.value}
-                          <span className="block text-[9px] text-[#636d7e]">[{fa.authorship}]</span>
-                        </td>
-                        <td className="p-1.5 text-[#e2e6ec]">
-                          {fb?.value ?? '—'}
-                          <span className="block text-[9px] text-[#636d7e]">
-                            [{fb?.authorship ?? '—'}]
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+              Compare Selected (2)
+            </button>
           </div>
         )}
       </div>
+
+      {diffModalOpen &&
+        snapA &&
+        snapB &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Revision diff: ${snapA.name} vs. ${snapB.name}`}
+            onClick={() => setDiffModalOpen(false)}
+          >
+            <div
+              className="panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-[#242834] px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <GitCompare className="h-4 w-4 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[#e2e6ec]">
+                    Revision Diff: {snapA.name} vs. {snapB.name}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDiffModalOpen(false)}
+                  aria-label="Close revision diff"
+                  className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto p-5">
+                <div className="overflow-x-auto rounded-[10px] border border-[#242834]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#0d0f14] text-[var(--text-muted)]">
+                      <tr>
+                        <th className="p-3 font-medium">Field</th>
+                        <th className="p-3 font-medium">{snapA.name}</th>
+                        <th className="p-3 font-medium">{snapB.name}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#242834]">
+                      {snapA.workspace.briefFields.map((fa) => {
+                        const fb = snapB.workspace.briefFields.find((x) => x.key === fa.key);
+                        const changed = fb && (fa.value !== fb.value || fa.authorship !== fb.authorship);
+                        return (
+                          <tr
+                            key={fa.key}
+                            style={{
+                              backgroundColor: changed ? 'rgba(122, 151, 191, 0.08)' : undefined,
+                            }}
+                          >
+                            <td className="whitespace-nowrap p-3 align-top font-semibold text-[#e2e6ec]">
+                              {fa.label}
+                            </td>
+                            <td className="p-3 align-top text-[var(--text-secondary)]">
+                              <p className="leading-relaxed">{fa.value}</p>
+                              <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
+                                [{fa.authorship}]
+                              </span>
+                            </td>
+                            <td className="p-3 align-top text-[#e2e6ec]">
+                              <p className="leading-relaxed">{fb?.value ?? '—'}</p>
+                              <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
+                                [{fb?.authorship ?? '—'}]
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

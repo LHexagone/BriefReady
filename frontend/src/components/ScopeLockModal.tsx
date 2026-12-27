@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Lock, X } from 'lucide-react';
 
 interface ScopeLockModalProps {
@@ -17,14 +17,53 @@ export function ScopeLockModal({
   onConfirmLock,
 }: ScopeLockModalProps) {
   const [acknowledged, setAcknowledged] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setAcknowledged(false);
+      return;
+    }
+
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    const getFocusable = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+        : [];
+
+    const first = getFocusable()[0];
+    first?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+        const firstEl = focusable[0];
+        const lastEl = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === firstEl) {
+          e.preventDefault();
+          lastEl.focus();
+        } else if (!e.shiftKey && document.activeElement === lastEl) {
+          e.preventDefault();
+          firstEl.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previouslyFocusedRef.current?.focus();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -38,6 +77,7 @@ export function ScopeLockModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         className="panel w-full max-w-lg space-y-4 p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -57,7 +97,7 @@ export function ScopeLockModal({
               <h2 className="text-sm font-semibold text-[#e2e6ec]">
                 Unresolved Items Remaining
               </h2>
-              <p className="text-xs text-[#8b95a5]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 {openItems.length} open item{openItems.length === 1 ? '' : 's'} remain before locking scope.
               </p>
             </div>
@@ -66,13 +106,13 @@ export function ScopeLockModal({
             type="button"
             onClick={onClose}
             aria-label="Close scope lock warning"
-            className="rounded p-1 text-[#8b95a5] hover:text-[#e2e6ec]"
+            className="rounded p-1 text-[var(--text-secondary)] hover:text-[#e2e6ec]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-[10px] border border-[#2A2E39] bg-[#0e1015] p-3 text-xs text-[#8b95a5]">
+        <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-[10px] border border-[#242834] bg-[#0e1015] p-3 text-xs text-[var(--text-secondary)]">
           {openItems.map((item, idx) => (
             <li key={`${item}-${idx}`} className="flex items-start gap-2">
               <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#c9ab6b]" />
@@ -86,7 +126,7 @@ export function ScopeLockModal({
             type="checkbox"
             checked={acknowledged}
             onChange={(e) => setAcknowledged(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-[#3E4452] bg-[#0e1015] accent-[#6fa889]"
+            className="mt-0.5 h-4 w-4 rounded border-[#363c4d] bg-[#0e1015] accent-[#6fa889]"
           />
           <span>
             I acknowledge these remaining items as <strong>Open Assumptions</strong> and want to lock this brief for export.

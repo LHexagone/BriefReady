@@ -45,8 +45,22 @@ export function ConnectorOverlay({
       const sRect = sourceEl.getBoundingClientRect();
       const tRect = targetEl.getBoundingClientRect();
 
-      const x1 = sRect.right - cRect.left;
-      const y1 = sRect.top + sRect.height / 2 - cRect.top;
+      let x1 = sRect.right - cRect.left;
+      let y1 = sRect.top + sRect.height / 2 - cRect.top;
+
+      const scrollBox = sourceEl.closest('[data-quote-scroll-container="true"]');
+      if (scrollBox) {
+        const boxRect = scrollBox.getBoundingClientRect();
+        if (sRect.bottom < boxRect.top || sRect.top > boxRect.bottom) {
+          setCurve(null);
+          return;
+        }
+        const minY = boxRect.top - cRect.top + 8;
+        const maxY = boxRect.bottom - cRect.top - 8;
+        y1 = Math.max(minY, Math.min(maxY, y1));
+        x1 = Math.min(x1, boxRect.right - cRect.left);
+      }
+
       const x2 = tRect.left - cRect.left;
       const y2 = tRect.top + Math.min(tRect.height / 2, 28) - cRect.top;
 
