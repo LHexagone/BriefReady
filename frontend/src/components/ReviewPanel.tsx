@@ -164,7 +164,7 @@ export function ReviewPanel({
                         t.id,
                       )
                     }
-                    className="btn-secondary !h-[26px] text-[11px]"
+                    className="btn-secondary h-[26px] text-[11px]"
                   >
                     <Crosshair className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                     Link both quotes
@@ -199,47 +199,56 @@ export function ReviewPanel({
           })}
 
         {hasVague && (
-          <div className="space-y-1.5">
-            {data.vague_terms.map((vt) => {
-              const isSelected = activeCardId === vt.id;
-              return (
-                <button
-                  key={vt.id}
-                  type="button"
-                  data-connector-card={vt.id}
-                  onClick={() =>
-                    onHighlight([{ start: vt.start_index, end: vt.end_index }], vt.id)
-                  }
-                  className="card flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left transition hover:border-[#3E4452]"
-                  style={{
-                    borderColor: isSelected
-                      ? 'var(--accent-info)'
-                      : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex min-w-0 items-center gap-2 text-xs">
-                    <HelpCircle
-                      className="h-3.5 w-3.5 shrink-0"
-                      strokeWidth={1.5}
-                      style={{ color: 'var(--accent-warning)' }}
-                      aria-hidden="true"
-                    />
-                    <span className="font-semibold text-[#F1F5F9]">
-                      &ldquo;{vt.term}&rdquo;
-                    </span>
-                    <span className="truncate text-[#94A3B8]">{vt.clarification_note}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[11px]">
-                    {vt.source_label && (
-                      <span className="text-[#6CA4F8]">{vt.source_label}</span>
-                    )}
-                    <span className="font-medium text-[#565D6D]">
-                      {vt.risk_type} risk
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+          <div className={`space-y-2 ${hasTensions ? 'border-t border-[#242834] pt-3' : ''}`}>
+            {hasTensions && (
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+                Vague Wording to Clarify ({data.vague_terms.length})
+              </h3>
+            )}
+            <div className="space-y-1.5">
+              {data.vague_terms.map((vt) => {
+                const isSelected = activeCardId === vt.id;
+                return (
+                  <button
+                    key={vt.id}
+                    type="button"
+                    data-connector-card={vt.id}
+                    onClick={() =>
+                      onHighlight([{ start: vt.start_index, end: vt.end_index }], vt.id)
+                    }
+                    className="card flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition hover:border-[#363c4d] sm:flex-row sm:items-center sm:justify-between"
+                    style={{
+                      borderColor: isSelected
+                        ? 'var(--accent-info)'
+                        : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex min-w-0 items-start gap-2 text-xs">
+                      <HelpCircle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        strokeWidth={1.75}
+                        style={{ color: 'var(--accent-warning)' }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#F1F5F9]">
+                          &ldquo;{vt.term}&rdquo;
+                        </span>{' '}
+                        <span className="text-[#94A3B8]">{vt.clarification_note}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2 pl-5 text-[11px] sm:pl-0">
+                      {vt.source_label && (
+                        <span className="text-[#6CA4F8]">{vt.source_label}</span>
+                      )}
+                      <span className="font-medium text-[#64748b]">
+                        {vt.risk_type} risk
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -260,20 +269,26 @@ export function ReviewPanel({
                 role="group"
                 aria-label="Filter requirements by status"
               >
-                {(['All', 'Confirmed', 'Unclear', 'Missing'] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setStatusFilter(status)}
-                    className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
-                      statusFilter === status
-                        ? 'bg-[#2A2E39] text-[#F1F5F9]'
-                        : 'text-[#94A3B8] hover:text-[#F1F5F9]'
-                    }`}
-                  >
-                    {status}
-                  </button>
-                ))}
+                {(['All', 'Confirmed', 'Unclear', 'Missing'] as const).map((status) => {
+                  const count =
+                    status === 'All'
+                      ? data.extracted_requirements.length
+                      : data.extracted_requirements.filter((r) => r.status === status).length;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => setStatusFilter(status)}
+                      className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
+                        statusFilter === status
+                          ? 'bg-[#2A2E39] text-[#F1F5F9]'
+                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                      }`}
+                    >
+                      {status} <span className="opacity-70">({count})</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

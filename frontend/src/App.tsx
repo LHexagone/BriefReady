@@ -4,15 +4,14 @@ import { AuditSummaryBar } from './components/AuditSummaryBar';
 import { ConnectorOverlay } from './components/ConnectorOverlay';
 import { DraftBriefEditor } from './components/DraftBriefEditor';
 import { Header } from './components/Header';
-import { HistoryDrawer } from './components/HistoryDrawer';
 import { InfoModal } from './components/InfoModal';
 import { InputPane } from './components/InputPane';
+import { InteractiveBackground } from './components/InteractiveBackground';
 import { QuestionsPanel } from './components/QuestionsPanel';
 import { QuoteHighlighter } from './components/QuoteHighlighter';
 import { ResolutionDrawer } from './components/ResolutionDrawer';
 import { ReviewPanel } from './components/ReviewPanel';
 import { ScopeLockModal } from './components/ScopeLockModal';
-import { StepJourneyBar } from './components/StepJourneyBar';
 import { Toast, type ToastState } from './components/Toast';
 import { SAMPLE_MESSAGES } from './data/samples';
 import type {
@@ -121,11 +120,11 @@ export default function App() {
   const [questions, setQuestions] = useState<EditableQuestion[]>([]);
   const [activeSpans, setActiveSpans] = useState<HighlightSpan[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve'>('all');
 
   // Improvement 2 state
   const [resolvedTensions, setResolvedTensions] = useState<Record<string, ResolvedTension>>({});
   const [replyRound, setReplyRound] = useState(1);
-  const [resolveOpen, setResolveOpen] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
   const [pendingDiff, setPendingDiff] = useState<ResolutionDiff | null>(null);
   const [scopeLock, setScopeLock] = useState<ScopeLockState>(INITIAL_LOCK);
@@ -137,7 +136,6 @@ export default function App() {
     isLocalHistoryEnabled(),
   );
   const [snapshots, setSnapshots] = useState<WorkspaceSnapshot[]>(() => listSnapshots());
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
   const [infoOpen, setInfoOpen] = useState(false);
@@ -223,14 +221,14 @@ export default function App() {
   // Escape clears active highlight focus when drawers/modals are closed
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !infoOpen && !resolveOpen && !historyOpen && !lockModalOpen) {
+      if (e.key === 'Escape' && !infoOpen && !lockModalOpen) {
         setActiveSpans([]);
         setActiveCardId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [infoOpen, resolveOpen, historyOpen, lockModalOpen]);
+  }, [infoOpen, lockModalOpen]);
 
   const runAnalysis = useCallback(
     async (textToAnalyze: string, filesToUpload: File[] = files) => {
@@ -273,6 +271,7 @@ export default function App() {
         setHasExported(false);
         setActiveSpans([]);
         setActiveCardId(null);
+        setRightTab('all');
         setMode('workspace');
         showToast('Brief reviewed — quotes verified word-for-word');
       } catch (err) {
@@ -326,7 +325,7 @@ export default function App() {
           reply_round: replyRound,
         });
         setPendingDiff(diff);
-        setResolveOpen(true);
+        setRightTab('resolve');
         showToast(
           `Verified ${diff.verified_quotes_count} resolution quote${diff.verified_quotes_count === 1 ? '' : 's'}`,
         );
@@ -684,7 +683,6 @@ export default function App() {
     setScopeLock(w.scopeLock ?? INITIAL_LOCK);
     setActiveSampleId(w.activeSampleId ?? null);
     setMode('workspace');
-    setHistoryOpen(false);
     showToast(`Resumed snapshot: ${snap.name}`);
   };
 
@@ -715,6 +713,26 @@ export default function App() {
     [briefFields],
   );
 
+  const openTensionsCount = useMemo(
+    () => (result ? result.feasibility_tensions.filter((t) => !resolvedTensions[t.id]).length : 0),
+    [result, resolvedTensions],
+  );
+
+  const risksAndVagueCount = useMemo(
+    () => openTensionsCount + (result ? result.vague_terms.length : 0),
+    [openTensionsCount, result],
+  );
+
+  const selectedQuestionsCount = useMemo(
+    () => questions.filter((q) => q.selected).length,
+    [questions],
+  );
+
+  const projectTitle = useMemo(
+    () => briefFields.find((f) => f.key === 'project_title')?.value ?? '',
+    [briefFields],
+  );
+
   const currentStep: 1 | 2 | 3 | 4 =
     mode === 'input' || !result
       ? 1
@@ -724,24 +742,50 @@ export default function App() {
           ? 3
           : 2;
 
+  const handleSelectStep = (step: 1 | 2 | 3 | 4) => {
+    if (step === 1) {
+      setMode('input');
+      return;
+    }
+    if (!result) return;
+    if (step === 2) {
+      setMode('workspace');
+      return;
+    }
+    if (step === 3) {
+      setMode('workspace');
+      setRightTab('resolve');
+      return;
+    }
+    if (step === 4) {
+      setMode('workspace');
+      setRightTab('brief');
+    }
+  };
+
   return (
-    <div className="min-h-screen p-3 sm:p-5 lg:p-6">
-      <div className="space-y-4">
-        <Header
-          hasResult={result !== null}
-          isInputMode={mode === 'input'}
-          maskEnabled={maskEnabled}
-          openItemsCount={openItemsList.length}
-          onToggleMask={handleToggleMask}
-          onOpenInfo={() => setInfoOpen(true)}
-          onOpenHistory={() => setHistoryOpen(true)}
-          onOpenResolve={() => setResolveOpen(true)}
-          onToggleMode={() => setMode((m) => (m === 'input' ? 'workspace' : 'input'))}
-        />
+    <div className="relative min-h-screen flex flex-col">
+      <InteractiveBackground />
+      <Header
+        hasResult={result !== null}
+        isInputMode={mode === 'input'}
+        maskEnabled={maskEnabled}
+        currentStep={currentStep}
+        localHistoryEnabled={localHistoryEnabled}
+        snapshots={snapshots}
+        canSaveSnapshot={result !== null}
+        onSelectStep={handleSelectStep}
+        onToggleMask={handleToggleMask}
+        onOpenInfo={() => setInfoOpen(true)}
+        onToggleLocalHistory={handleToggleLocalHistory}
+        onSaveSnapshot={handleSaveSnapshot}
+        onResumeSnapshot={handleResumeSnapshot}
+        onDeleteSnapshot={handleDeleteSnapshot}
+        onClearAllHistory={handleClearAllHistory}
+        onToggleMode={() => setMode((m) => (m === 'input' ? 'workspace' : 'input'))}
+      />
 
-        <StepJourneyBar currentStep={currentStep} />
-
-        <main className="mx-auto max-w-7xl">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
           {/* Storage quota warning */}
           {storageWarning && (
             <div
@@ -807,6 +851,7 @@ export default function App() {
               onChangeRaw={setRawText}
               files={files}
               onChangeFiles={setFiles}
+              activeSampleId={activeSampleId}
               onSelectSampleId={setActiveSampleId}
               maskEnabled={maskEnabled}
               onToggleMask={handleToggleMask}
@@ -815,18 +860,34 @@ export default function App() {
               onAnalyze={() => void runAnalysis(rawText, files)}
             />
           ) : (
-            <div className="space-y-4 sm:space-y-5">
+            <div className="space-y-4">
               <AuditSummaryBar
+                projectTitle={projectTitle}
                 summary={result.audit_summary}
                 missingFieldsCount={missingFieldsCount}
-                tensionCount={
-                  result.feasibility_tensions.filter((t) => !resolvedTensions[t.id]).length
+                tensionCount={openTensionsCount}
+                openItemsCount={openItemsList.length}
+                scopeLock={scopeLock}
+                onOpenResolve={() => setRightTab('resolve')}
+                onRequestLockScope={handleRequestLockScope}
+                onUnlockScope={() => {
+                  setScopeLock(INITIAL_LOCK);
+                  showToast('Scope unlocked for editing');
+                }}
+                onExportPdf={handleExportPdf}
+                onExportMarkdown={handleExportMarkdown}
+                onExportHtml={handleExportHtml}
+                onCopyMarkdown={() =>
+                  void copyText(
+                    formatBriefMarkdown(briefFields, deliverables),
+                    'Draft brief copied as Markdown',
+                  )
                 }
               />
 
               <div
                 ref={workspaceRef}
-                className="relative grid grid-cols-1 gap-5 lg:grid-cols-12"
+                className="relative grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5"
               >
                 <ConnectorOverlay
                   containerRef={workspaceRef}
@@ -853,127 +914,193 @@ export default function App() {
                 </div>
 
                 {/* Right Pane */}
-                <div className="space-y-5 lg:col-span-7">
-                  <ReviewPanel
-                    data={result}
-                    activeCardId={activeCardId}
-                    resolvedTensions={resolvedTensions}
-                    onHighlight={(spans, cardId) => {
-                      setActiveSpans(spans);
-                      setActiveCardId(cardId);
-                    }}
-                  />
-                  <DraftBriefEditor
-                    fields={briefFields}
-                    deliverables={deliverables}
-                    activeCardId={activeCardId}
-                    scopeLock={scopeLock}
-                    onUpdateField={handleUpdateField}
-                    onResetField={handleResetField}
-                    onToggleDeliverable={handleToggleDeliverable}
-                    onAddDeliverable={handleAddDeliverable}
-                    onRemoveDeliverable={handleRemoveDeliverable}
-                    onHighlight={(spans, cardId) => {
-                      setActiveSpans(spans);
-                      setActiveCardId(cardId);
-                    }}
-                    onCopyMarkdown={() =>
-                      void copyText(
-                        formatBriefMarkdown(briefFields, deliverables),
-                        'Draft brief copied as Markdown',
-                      )
-                    }
-                    onRequestLockScope={handleRequestLockScope}
-                    onUnlockScope={() => {
-                      setScopeLock(INITIAL_LOCK);
-                      showToast('Scope unlocked for editing');
-                    }}
-                    onExportPdf={handleExportPdf}
-                    onExportMarkdown={handleExportMarkdown}
-                    onExportHtml={handleExportHtml}
-                  />
-                  <QuestionsPanel
-                    questions={questions}
-                    scopeLocked={scopeLock.locked}
-                    isResolving={isResolving}
-                    onToggleQuestion={(id) =>
-                      setQuestions((prev) =>
-                        prev.map((q) => (q.id === id ? { ...q, selected: !q.selected } : q)),
-                      )
-                    }
-                    onEditQuestion={(id, text) =>
-                      setQuestions((prev) =>
-                        prev.map((q) => (q.id === id ? { ...q, question: text } : q)),
-                      )
-                    }
-                    onAnswerChange={(id, answer) =>
-                      setQuestions((prev) =>
-                        prev.map((q) => (q.id === id ? { ...q, inline_answer: answer } : q)),
-                      )
-                    }
-                    onApplyInlineAnswers={() => void runResolve('')}
-                    onAddQuestion={(text: string, priority: QuestionPriority) => {
-                      setQuestions((prev) => [
-                        ...prev,
-                        {
-                          id: `q-custom-${Date.now()}`,
-                          priority,
-                          question: text,
-                          reason: 'Added by builder',
-                          risk_type: 'Scope',
-                          selected: true,
-                          inline_answer: '',
-                        },
-                      ]);
-                      showToast('Custom question added');
-                    }}
-                    onRemoveQuestion={(id) =>
-                      setQuestions((prev) => prev.filter((q) => q.id !== id))
-                    }
-                    onCopyQuestions={(format) => {
-                      const content =
-                        format === 'email'
-                          ? formatQuestionsEmail(questions)
-                          : formatQuestionsChat(questions);
-                      if (!content) return;
-                      const count = questions.filter((q) => q.selected).length;
-                      void copyText(
-                        content,
-                        `Copied ${count} question${count === 1 ? '' : 's'} (${format})`,
-                      );
-                    }}
-                    onCopyDraftBrief={() =>
-                      void copyText(
-                        formatBriefMarkdown(briefFields, deliverables),
-                        'Draft brief copied as Markdown',
-                      )
-                    }
-                  />
+                <div className="space-y-4 lg:col-span-7">
+                  {/* Right-pane focus tabs */}
+                  <div className="flex overflow-x-auto">
+                    <div
+                      role="tablist"
+                      aria-label="Workspace sections"
+                      className="inline-flex min-w-max items-center gap-1 rounded-[10px] border border-[#242834] bg-[#12141a] p-1"
+                    >
+                      {(
+                        [
+                          { id: 'all', label: 'All', badge: null },
+                          {
+                            id: 'risks',
+                            label: 'Risks & Proof',
+                            badge: risksAndVagueCount > 0 ? String(risksAndVagueCount) : null,
+                          },
+                          {
+                            id: 'brief',
+                            label: 'Draft Brief',
+                            badge: scopeLock.locked
+                              ? 'Locked'
+                              : missingFieldsCount > 0
+                                ? `${missingFieldsCount} TBC`
+                                : null,
+                          },
+                          {
+                            id: 'questions',
+                            label: 'Questions',
+                            badge: `${selectedQuestionsCount}/${questions.length}`,
+                          },
+                          {
+                            id: 'resolve',
+                            label: 'Resolve',
+                            badge: openItemsList.length > 0 ? String(openItemsList.length) : 'Done',
+                          },
+                        ] as const
+                      ).map((tab) => {
+                        const active = rightTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => {
+                              setRightTab(tab.id);
+                              if (tab.id !== 'all') {
+                                setActiveCardId(null);
+                                setActiveSpans([]);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-xs font-medium transition ${
+                              active
+                                ? 'bg-[#1e222c] text-[#F1F5F9] shadow-sm'
+                                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                            }`}
+                          >
+                            <span>{tab.label}</span>
+                            {tab.badge && (
+                              <span
+                                className="rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none"
+                                style={{
+                                  backgroundColor: active
+                                    ? 'var(--tint-info)'
+                                    : 'rgba(148, 163, 184, 0.1)',
+                                  color: active ? 'var(--accent-info)' : 'var(--text-muted)',
+                                }}
+                              >
+                                {tab.badge}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {(rightTab === 'all' || rightTab === 'risks') && (
+                    <ReviewPanel
+                      data={result}
+                      activeCardId={activeCardId}
+                      resolvedTensions={resolvedTensions}
+                      onHighlight={(spans, cardId) => {
+                        setActiveSpans(spans);
+                        setActiveCardId(cardId);
+                      }}
+                    />
+                  )}
+                  {(rightTab === 'all' || rightTab === 'brief') && (
+                    <DraftBriefEditor
+                      fields={briefFields}
+                      deliverables={deliverables}
+                      activeCardId={activeCardId}
+                      scopeLock={scopeLock}
+                      onUpdateField={handleUpdateField}
+                      onResetField={handleResetField}
+                      onToggleDeliverable={handleToggleDeliverable}
+                      onAddDeliverable={handleAddDeliverable}
+                      onRemoveDeliverable={handleRemoveDeliverable}
+                      onHighlight={(spans, cardId) => {
+                        setActiveSpans(spans);
+                        setActiveCardId(cardId);
+                      }}
+                      onCopyMarkdown={() =>
+                        void copyText(
+                          formatBriefMarkdown(briefFields, deliverables),
+                          'Draft brief copied as Markdown',
+                        )
+                      }
+                    />
+                  )}
+                  {(rightTab === 'all' || rightTab === 'questions') && (
+                    <QuestionsPanel
+                      questions={questions}
+                      scopeLocked={scopeLock.locked}
+                      isResolving={isResolving}
+                      onToggleQuestion={(id) =>
+                        setQuestions((prev) =>
+                          prev.map((q) => (q.id === id ? { ...q, selected: !q.selected } : q)),
+                        )
+                      }
+                      onEditQuestion={(id, text) =>
+                        setQuestions((prev) =>
+                          prev.map((q) => (q.id === id ? { ...q, question: text } : q)),
+                        )
+                      }
+                      onAnswerChange={(id, answer) =>
+                        setQuestions((prev) =>
+                          prev.map((q) => (q.id === id ? { ...q, inline_answer: answer } : q)),
+                        )
+                      }
+                      onApplyInlineAnswers={() => void runResolve('')}
+                      onAddQuestion={(text: string, priority: QuestionPriority) => {
+                        setQuestions((prev) => [
+                          ...prev,
+                          {
+                            id: `q-custom-${Date.now()}`,
+                            priority,
+                            question: text,
+                            reason: 'Added by builder',
+                            risk_type: 'Scope',
+                            selected: true,
+                            inline_answer: '',
+                          },
+                        ]);
+                        showToast('Custom question added');
+                      }}
+                      onRemoveQuestion={(id) =>
+                        setQuestions((prev) => prev.filter((q) => q.id !== id))
+                      }
+                      onCopyQuestions={(format) => {
+                        const content =
+                          format === 'email'
+                            ? formatQuestionsEmail(questions)
+                            : formatQuestionsChat(questions);
+                        if (!content) return;
+                        const count = questions.filter((q) => q.selected).length;
+                        void copyText(
+                          content,
+                          `Copied ${count} question${count === 1 ? '' : 's'} (${format})`,
+                        );
+                      }}
+                    />
+                  )}
+                  {(rightTab === 'all' || rightTab === 'resolve') && (
+                    <ResolutionDrawer
+                      activeSampleId={activeSampleId}
+                      tensions={result?.feasibility_tensions ?? []}
+                      resolvedTensions={resolvedTensions}
+                      fields={briefFields}
+                      questions={questions}
+                      isResolving={isResolving}
+                      pendingDiff={pendingDiff}
+                      onRunResolve={(replyText) => void runResolve(replyText)}
+                      onAcceptTension={handleAcceptTension}
+                      onAcceptField={handleAcceptField}
+                      onAcceptDeliverable={handleAcceptDeliverable}
+                      onRejectItem={handleRejectItem}
+                      onAcceptAll={handleAcceptAll}
+                      onClearDiff={() => setPendingDiff(null)}
+                    />
+                  )}
                 </div>
               </div>
             </div>
           )}
-        </main>
-      </div>
-
-      <ResolutionDrawer
-        open={resolveOpen}
-        onClose={() => setResolveOpen(false)}
-        activeSampleId={activeSampleId}
-        tensions={result?.feasibility_tensions ?? []}
-        resolvedTensions={resolvedTensions}
-        fields={briefFields}
-        questions={questions}
-        isResolving={isResolving}
-        pendingDiff={pendingDiff}
-        onRunResolve={(replyText) => void runResolve(replyText)}
-        onAcceptTension={handleAcceptTension}
-        onAcceptField={handleAcceptField}
-        onAcceptDeliverable={handleAcceptDeliverable}
-        onRejectItem={handleRejectItem}
-        onAcceptAll={handleAcceptAll}
-        onClearDiff={() => setPendingDiff(null)}
-      />
+      </main>
 
       <ScopeLockModal
         open={lockModalOpen}
@@ -981,22 +1108,9 @@ export default function App() {
         onClose={() => setLockModalOpen(false)}
         onGoResolve={() => {
           setLockModalOpen(false);
-          setResolveOpen(true);
+          setRightTab('resolve');
         }}
         onConfirmLock={handleConfirmLockScope}
-      />
-
-      <HistoryDrawer
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        localHistoryEnabled={localHistoryEnabled}
-        onToggleLocalHistory={handleToggleLocalHistory}
-        snapshots={snapshots}
-        canSaveSnapshot={result !== null}
-        onSaveSnapshot={handleSaveSnapshot}
-        onResumeSnapshot={handleResumeSnapshot}
-        onDeleteSnapshot={handleDeleteSnapshot}
-        onClearAll={handleClearAllHistory}
       />
 
       <InfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />

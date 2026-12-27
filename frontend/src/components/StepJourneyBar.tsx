@@ -1,59 +1,122 @@
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 
 interface StepJourneyBarProps {
   currentStep: 1 | 2 | 3 | 4;
+  hasResult?: boolean;
+  onSelectStep?: (step: 1 | 2 | 3 | 4) => void;
+  compact?: boolean;
 }
 
 const STEPS: { id: 1 | 2 | 3 | 4; label: string }[] = [
-  { id: 1, label: 'Paste or Upload' },
-  { id: 2, label: 'Review Verified Proof' },
-  { id: 3, label: 'Resolve & Lock Scope' },
-  { id: 4, label: 'Export Brief' },
+  { id: 1, label: 'Input' },
+  { id: 2, label: 'Review' },
+  { id: 3, label: 'Resolve' },
+  { id: 4, label: 'Export' },
 ];
 
-export function StepJourneyBar({ currentStep }: StepJourneyBarProps) {
+export function StepJourneyBar({
+  currentStep,
+  hasResult = false,
+  onSelectStep,
+  compact = false,
+}: StepJourneyBarProps) {
   return (
-    <nav
-      aria-label="BriefReady workflow steps"
-      className="mx-auto max-w-7xl overflow-x-auto"
-    >
-      <ol className="flex min-w-max items-center gap-2 px-1 py-1 text-[11px] font-medium">
+    <nav aria-label="BriefReady workflow steps" className="overflow-x-auto">
+      <ol
+        className={`flex min-w-max items-center ${compact ? 'gap-1' : 'gap-1.5'} text-[11px] font-medium`}
+      >
         {STEPS.map((step, idx) => {
           const isDone = step.id < currentStep;
           const isActive = step.id === currentStep;
-          return (
-            <li key={step.id} className="flex items-center gap-2">
+          const isReachable = step.id === 1 || hasResult;
+          const canClick = Boolean(onSelectStep && isReachable);
+
+          const chipContent = (
+            <>
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border font-mono text-[10px] leading-none"
                 style={{
                   borderColor: isActive
                     ? 'var(--accent-info)'
                     : isDone
                       ? 'var(--accent-success)'
-                      : 'var(--border-subtle)',
+                      : 'var(--border-strong)',
                   backgroundColor: isActive
-                    ? 'var(--tint-info)'
+                    ? 'var(--accent-info)'
                     : isDone
                       ? 'var(--tint-success)'
-                      : 'var(--bg-panel)',
+                      : 'transparent',
                   color: isActive
-                    ? 'var(--text-primary)'
+                    ? 'var(--bg-canvas)'
                     : isDone
                       ? 'var(--accent-success)'
                       : 'var(--text-muted)',
+                  fontWeight: isActive ? 700 : 500,
                 }}
               >
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current font-mono text-[10px]">
-                  {isDone ? <Check className="h-2.5 w-2.5" strokeWidth={2.5} aria-hidden="true" /> : step.id}
-                </span>
-                <span>
-                  {step.id}. {step.label}
-                </span>
+                {isDone ? (
+                  <Check className="h-2.5 w-2.5" strokeWidth={2.75} aria-hidden="true" />
+                ) : (
+                  step.id
+                )}
               </span>
-              {idx < STEPS.length - 1 && (
-                <span className="text-[#3E4452]" aria-hidden="true">
-                  →
+              <span>{step.label}</span>
+            </>
+          );
+
+          const chipClass = `inline-flex items-center gap-1.5 rounded-full border ${
+            compact ? 'px-2.5 py-1' : 'px-3 py-1'
+          } transition ${
+            canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[#F1F5F9]' : 'cursor-default'
+          }`;
+
+          const chipStyle: React.CSSProperties = {
+            borderColor: isActive
+              ? 'rgba(108, 164, 248, 0.55)'
+              : isDone
+                ? 'rgba(110, 231, 160, 0.35)'
+                : 'transparent',
+            backgroundColor: isActive
+              ? 'var(--tint-info)'
+              : isDone
+                ? 'rgba(110, 231, 160, 0.06)'
+                : 'transparent',
+            color: isActive
+              ? 'var(--text-primary)'
+              : isDone
+                ? 'var(--accent-success)'
+                : isReachable
+                  ? 'var(--text-secondary)'
+                  : 'var(--text-muted)',
+          };
+
+          return (
+            <li key={step.id} className="flex items-center gap-1">
+              {canClick ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectStep?.(step.id)}
+                  aria-current={isActive ? 'step' : undefined}
+                  className={chipClass}
+                  style={chipStyle}
+                >
+                  {chipContent}
+                </button>
+              ) : (
+                <span
+                  aria-current={isActive ? 'step' : undefined}
+                  className={chipClass}
+                  style={chipStyle}
+                >
+                  {chipContent}
                 </span>
+              )}
+              {idx < STEPS.length - 1 && (
+                <ChevronRight
+                  className="h-3 w-3 shrink-0 text-[#363c4d]"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
               )}
             </li>
           );

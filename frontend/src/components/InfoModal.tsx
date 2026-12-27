@@ -95,7 +95,7 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0C10]/80 p-4"
+      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
       aria-label="How BriefReady works"

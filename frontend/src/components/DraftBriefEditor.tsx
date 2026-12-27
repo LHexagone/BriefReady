@@ -6,12 +6,8 @@ import {
   Code2,
   Copy,
   CornerDownRight,
-  Download,
   Edit3,
   Eye,
-  FileCode2,
-  FileDown,
-  FileText,
   History,
   Link2,
   ListChecks,
@@ -19,7 +15,6 @@ import {
   Plus,
   RotateCcw,
   Trash2,
-  Unlock,
   X,
 } from 'lucide-react';
 import type {
@@ -43,11 +38,6 @@ interface DraftBriefEditorProps {
   onRemoveDeliverable: (id: string) => void;
   onHighlight: (spans: HighlightSpan[], cardId: string) => void;
   onCopyMarkdown: () => void;
-  onRequestLockScope?: () => void;
-  onUnlockScope?: () => void;
-  onExportPdf?: () => void;
-  onExportMarkdown?: () => void;
-  onExportHtml?: () => void;
 }
 
 export function DraftBriefEditor({
@@ -62,17 +52,11 @@ export function DraftBriefEditor({
   onRemoveDeliverable,
   onHighlight,
   onCopyMarkdown,
-  onRequestLockScope,
-  onUnlockScope,
-  onExportPdf,
-  onExportMarkdown,
-  onExportHtml,
 }: DraftBriefEditorProps) {
   const [viewMode, setViewMode] = useState<'edit' | 'markdown' | 'preview'>('edit');
   const [openNoteKey, setOpenNoteKey] = useState<string | null>(null);
   const [openHistoryKey, setOpenHistoryKey] = useState<string | null>(null);
-  const [showChecklist, setShowChecklist] = useState(false);
-  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showChecklist, setShowChecklist] = useState(deliverables.length > 0);
   const [newDeliverable, setNewDeliverable] = useState('');
 
   const markdownString = useMemo(
@@ -120,117 +104,25 @@ export function DraftBriefEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Scope Lock button */}
-          {isLocked ? (
-            onUnlockScope && (
-              <button
-                type="button"
-                onClick={onUnlockScope}
-                className="btn-secondary !h-[28px] text-[11px]"
-              >
-                <Unlock className="h-3 w-3" strokeWidth={1.5} />
-                Unlock
-              </button>
-            )
-          ) : (
-            onRequestLockScope && (
-              <button
-                type="button"
-                onClick={onRequestLockScope}
-                className="btn-secondary !h-[28px] text-[11px]"
-              >
-                <Lock className="h-3 w-3" strokeWidth={1.5} />
-                Lock Scope for Export
-              </button>
-            )
-          )}
-
-          {/* Export dropdown */}
-          {(onExportPdf || onExportMarkdown || onExportHtml) && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowExportMenu((v) => !v)}
-                aria-expanded={showExportMenu}
-                className="btn-primary !h-[28px] !px-3 text-[11px]"
-              >
-                <Download className="h-3 w-3" strokeWidth={1.5} />
-                Export
-              </button>
-              {showExportMenu && (
-                <div
-                  className="absolute right-0 top-9 z-30 w-52 rounded-[10px] border border-[#3E4452] bg-[#14161C] p-1.5 shadow-xl"
-                  role="menu"
-                >
-                  {onExportPdf && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowExportMenu(false);
-                        onExportPdf();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-xs text-[#F1F5F9] hover:bg-[#1B1E26]"
-                    >
-                      <FileDown className="h-3.5 w-3.5 text-[#6EE7A0]" strokeWidth={1.5} />
-                      Download PDF Brief
-                    </button>
-                  )}
-                  {onExportMarkdown && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowExportMenu(false);
-                        onExportMarkdown();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-xs text-[#F1F5F9] hover:bg-[#1B1E26]"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-[#6CA4F8]" strokeWidth={1.5} />
-                      Download Markdown (.md)
-                    </button>
-                  )}
-                  {onExportHtml && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowExportMenu(false);
-                        onExportHtml();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-xs text-[#F1F5F9] hover:bg-[#1B1E26]"
-                    >
-                      <FileCode2 className="h-3.5 w-3.5 text-[#B58BF7]" strokeWidth={1.5} />
-                      Download HTML (.html)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowExportMenu(false);
-                      onCopyMarkdown();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-[6px] px-2.5 py-2 text-left text-xs text-[#94A3B8] hover:bg-[#1B1E26] hover:text-[#F1F5F9]"
-                  >
-                    <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    Copy Markdown
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={onCopyMarkdown}
+            className="btn-secondary h-[28px] px-2.5 text-[11px]"
+          >
+            <Copy className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+            Copy MD
+          </button>
 
           {/* Segmented control */}
           <div
-            className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0B0C10] p-[3px]"
+            className="inline-flex rounded-[8px] border border-[#242834] bg-[#0d0f14] p-[3px]"
             role="group"
             aria-label="Draft brief view mode"
           >
             {[
-              { id: 'markdown', label: 'Markdown', icon: Code2 },
               { id: 'edit', label: 'Edit', icon: Edit3 },
               { id: 'preview', label: 'Preview', icon: Eye },
+              { id: 'markdown', label: 'Markdown', icon: Code2 },
             ].map((m) => {
               const Icon = m.icon;
               const active = viewMode === m.id;
@@ -241,7 +133,7 @@ export function DraftBriefEditor({
                   onClick={() => setViewMode(m.id as 'edit' | 'markdown' | 'preview')}
                   className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition ${
                     active
-                      ? 'bg-[#2A2E39] text-[#F1F5F9]'
+                      ? 'bg-[#1e222c] text-[#F1F5F9]'
                       : 'text-[#94A3B8] hover:text-[#F1F5F9]'
                   }`}
                 >
@@ -338,17 +230,28 @@ export function DraftBriefEditor({
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-8">
-                    <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                      <input
-                        id={`brief-field-${field.key}`}
-                        type="text"
-                        disabled={isLocked}
-                        value={field.value}
-                        onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
-                        className="min-w-[160px] flex-1 rounded-[8px] border border-[#2A2E39] bg-[#1B1E26] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:border-[#3E4452] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8] disabled:cursor-not-allowed disabled:opacity-70"
-                      />
+                    <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
+                      {field.key === 'project_title' || field.key === 'timeline' ? (
+                        <input
+                          id={`brief-field-${field.key}`}
+                          type="text"
+                          disabled={isLocked}
+                          value={field.value}
+                          onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
+                          className="min-w-[160px] flex-1 rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8] disabled:cursor-not-allowed disabled:opacity-70"
+                        />
+                      ) : (
+                        <textarea
+                          id={`brief-field-${field.key}`}
+                          rows={2}
+                          disabled={isLocked}
+                          value={field.value}
+                          onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
+                          className="block min-w-[160px] flex-1 resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs leading-relaxed text-[#F1F5F9] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8] disabled:cursor-not-allowed disabled:opacity-70"
+                        />
+                      )}
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5 sm:pt-0.5">
                         <AuthorshipBadge authorship={field.authorship} />
                         {isModified && !isLocked && (
                           <button
@@ -550,7 +453,7 @@ export function DraftBriefEditor({
         <div className="bg-[#0B0C10] p-4">
           <div className="mb-2 flex items-center justify-between">
             <span className="font-mono text-[11px] text-[#565D6D]">project-brief.md</span>
-            <button type="button" onClick={onCopyMarkdown} className="btn-secondary !h-[26px]">
+            <button type="button" onClick={onCopyMarkdown} className="btn-secondary h-[26px]">
               <Copy className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               Copy Markdown
             </button>

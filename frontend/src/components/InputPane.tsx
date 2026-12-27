@@ -2,11 +2,10 @@ import { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  EyeOff,
   FileText,
   Loader2,
   MessageSquareText,
-  ShieldAlert,
+  ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
@@ -75,7 +74,8 @@ interface InputPaneProps {
   onChangeRaw: (value: string) => void;
   files: File[];
   onChangeFiles: (files: File[]) => void;
-  onSelectSampleId?: (sampleId: string) => void;
+  activeSampleId?: string | null;
+  onSelectSampleId?: (sampleId: string | null) => void;
   maskEnabled: boolean;
   onToggleMask: () => void;
   isLoading: boolean;
@@ -88,9 +88,9 @@ export function InputPane({
   onChangeRaw,
   files,
   onChangeFiles,
+  activeSampleId = null,
   onSelectSampleId,
   maskEnabled,
-  onToggleMask,
   isLoading,
   slowLoading = false,
   onAnalyze,
@@ -154,13 +154,14 @@ export function InputPane({
   return (
     <section
       aria-label="Client message and document input"
-      className="mx-auto max-w-4xl py-4 sm:py-6"
+      className="mx-auto max-w-4xl py-6 sm:py-10"
     >
-      <div className="mb-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-xl font-semibold tracking-tight text-[#F1F5F9] sm:text-2xl">
-            Paste a client thread or upload documents
-          </h2>
+      {/* Hero heading */}
+      <div className="mb-6 text-center sm:mb-7">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#F1F5F9] sm:text-[28px]">
+            Turn messy client threads into verified briefs
+          </h1>
           {isMultiMode && (
             <span
               className="inline-flex h-[22px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium"
@@ -170,115 +171,179 @@ export function InputPane({
                 color: 'var(--accent-info)',
               }}
             >
-              <MessageSquareText className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+              <MessageSquareText className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
               Multi-Message Thread
             </span>
           )}
         </div>
-        <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
-          Pull out verified facts, flag vague wording or cross-message contradictions, and draft
-          follow-up questions. Anything unstated stays{' '}
-          <span className="text-[#F1F5F9]">To be confirmed</span>.
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[#94A3B8]">
+          Extract verbatim quotes, catch vague wording or contradictions, and draft follow-up
+          questions — anything unstated stays{' '}
+          <span className="font-medium text-[#F1F5F9]">To be confirmed</span>.
         </p>
       </div>
 
-      <div className="panel overflow-hidden">
-        {/* Privacy strip + Toggle */}
-        <div
-          className="flex flex-col gap-3 border-b border-[#2A2E39] px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-          style={{ backgroundColor: 'var(--bg-card)' }}
-        >
-          <div className="flex items-center gap-2 text-[#94A3B8]">
-            <ShieldAlert
-              className="h-4 w-4 shrink-0"
-              strokeWidth={1.5}
-              style={{ color: 'var(--accent-warning)' }}
-              aria-hidden="true"
-            />
-            <span>
-              {files.length > 0 && maskEnabled
-                ? 'Pasted text masked in browser; uploaded files redacted in-memory before AI call.'
-                : 'In-memory only. Zero database storage. Skip passwords or sensitive secrets.'}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-2.5 sm:justify-end">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F1F5F9]">
-              <EyeOff className="h-3.5 w-3.5 text-[#94A3B8]" strokeWidth={1.5} aria-hidden="true" />
-              Hide personal info
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={maskEnabled}
-              aria-label="Hide personal info (emails, phone numbers, names, and places)"
-              onClick={onToggleMask}
-              className="relative flex h-[24px] w-[44px] shrink-0 items-center rounded-full border border-[#3E4452] bg-[#0B0C10] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
-            >
-              <span
-                className="h-[18px] w-[18px] rounded-full transition-transform"
-                style={{
-                  transform: maskEnabled ? 'translateX(20px)' : 'translateX(0px)',
-                  backgroundColor: maskEnabled ? '#F1F5F9' : '#565D6D',
-                }}
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Sample message pills */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#2A2E39] px-4 py-2.5">
-          <span className="text-[11px] font-medium text-[#565D6D]">Samples:</span>
-          {SAMPLE_MESSAGES.map((sample) => (
-            <button
-              key={sample.id}
-              type="button"
-              onClick={() => {
-                onChangeRaw(sample.text);
-                onChangeFiles([]);
-                setFileError(null);
-                onSelectSampleId?.(sample.id);
-              }}
-              className="btn-secondary"
-            >
-              <span>{sample.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="space-y-3 p-4">
-          {/* Drag-and-drop / file picker zone */}
+      {/* Unified Composer Card with Whole-Card Drag & Drop */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setDragActive(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          addFiles(e.dataTransfer.files);
+        }}
+        className="panel relative overflow-hidden transition"
+        style={{
+          borderColor: dragActive ? 'var(--accent-info)' : undefined,
+        }}
+      >
+        {/* Drag-and-drop overlay */}
+        {dragActive && (
           <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragActive(false);
-              addFiles(e.dataTransfer.files);
-            }}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-dashed px-3.5 py-2.5 text-xs transition"
+            className="animate-fade-in pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 backdrop-blur-[2px]"
             style={{
-              borderColor: dragActive ? 'var(--accent-info)' : 'var(--border-strong)',
-              backgroundColor: dragActive ? 'var(--tint-info)' : '#14161C',
+              backgroundColor: 'rgba(11, 12, 16, 0.85)',
+              border: '2px dashed var(--accent-info)',
+              borderRadius: '14px',
             }}
           >
-            <div className="flex items-center gap-2.5 text-[#94A3B8]">
-              <Upload className="h-4 w-4 shrink-0 text-[#6CA4F8]" strokeWidth={1.5} aria-hidden="true" />
-              <span>
-                Drop <strong className="text-[#F1F5F9]">.pdf</strong>,{' '}
-                <strong className="text-[#F1F5F9]">.docx</strong>, or{' '}
-                <strong className="text-[#F1F5F9]">.txt</strong> files here (max {MAX_FILES} files, 5 MB each)
-              </span>
+            <Upload className="h-7 w-7 text-[#6CA4F8]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="text-sm font-medium text-[#F1F5F9]">
+              Drop .pdf, .docx, or .txt files to attach
+            </p>
+            <p className="text-xs text-[#94A3B8]">Max {MAX_FILES} files, 5 MB each</p>
+          </div>
+        )}
+
+        {/* Top bar: Sample pills */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#181b23]/60 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium text-[#64748b]">Try a sample:</span>
+            {SAMPLE_MESSAGES.map((sample) => {
+              const isActive = activeSampleId === sample.id;
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => {
+                    onChangeRaw(sample.text);
+                    onChangeFiles([]);
+                    setFileError(null);
+                    onSelectSampleId?.(sample.id);
+                  }}
+                  className="inline-flex h-[26px] items-center rounded-full border px-2.5 text-[11px] font-medium transition"
+                  style={{
+                    borderColor: isActive ? 'var(--accent-info)' : 'var(--border-strong)',
+                    backgroundColor: isActive ? 'var(--tint-info)' : 'var(--bg-panel)',
+                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {sample.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="hidden items-center gap-1.5 text-[11px] text-[#64748b] lg:inline-flex">
+            <ShieldCheck
+              className="h-3.5 w-3.5"
+              strokeWidth={1.75}
+              style={{ color: maskEnabled ? 'var(--accent-success)' : 'var(--text-muted)' }}
+              aria-hidden="true"
+            />
+            {maskEnabled
+              ? files.length > 0
+                ? 'In-memory · PII redacted'
+                : 'In-memory · PII masked'
+              : 'In-memory · Zero DB storage'}
+          </span>
+        </div>
+
+        {/* Textarea body */}
+        <div className="p-4 pb-3">
+          {fileError && (
+            <div
+              role="alert"
+              className="mb-3 flex items-center gap-2 rounded-[10px] border px-3 py-2 text-xs"
+              style={{
+                borderColor: 'var(--accent-danger)',
+                backgroundColor: 'var(--tint-danger)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#F28B82]" strokeWidth={1.75} />
+              <span>{fileError}</span>
             </div>
+          )}
+
+          <label htmlFor="client-message-input" className="sr-only">
+            Paste client message
+          </label>
+          <textarea
+            id="client-message-input"
+            value={displayText}
+            onChange={(e) => {
+              onChangeRaw(e.target.value);
+              if (activeSampleId) onSelectSampleId?.(null);
+            }}
+            onPaste={handlePaste}
+            rows={9}
+            placeholder="Paste an email chain, WhatsApp export, or Slack note from a client — or drag & drop .pdf, .docx, or .txt files anywhere here..."
+            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#F1F5F9] placeholder:text-[#64748b] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8]"
+          />
+
+          {/* Attached file chips */}
+          {files.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {files.map((f, idx) => (
+                <span
+                  key={`${f.name}-${idx}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#363c4d] bg-[#181b23] px-2.5 py-1 text-[11px] text-[#F1F5F9]"
+                >
+                  <FileText className="h-3 w-3 text-[#6CA4F8]" strokeWidth={1.75} />
+                  <span className="max-w-[200px] truncate">{f.name}</span>
+                  <span className="text-[#64748b]">
+                    ({Math.max(1, Math.round(f.size / 1024))} KB)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChangeFiles(files.filter((_, i) => i !== idx))}
+                    aria-label={`Remove ${f.name}`}
+                    className="rounded-full p-0.5 text-[#94A3B8] hover:text-[#F28B82]"
+                  >
+                    <X className="h-3 w-3" strokeWidth={1.75} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Footer toolbar */}
+        <div className="flex flex-col gap-3 border-t border-[#242834] bg-[#181b23]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="btn-secondary !h-[28px]"
+              className="inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-semibold text-[#F1F5F9] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8] focus-visible:outline-offset-2"
+              style={{
+                borderColor: 'rgba(108, 164, 248, 0.5)',
+                backgroundColor: 'var(--tint-info)',
+              }}
             >
-              Choose files
+              <Upload className="h-3.5 w-3.5 text-[#6CA4F8]" strokeWidth={2} aria-hidden="true" />
+              <span>
+                {files.length > 0 ? `Upload documents (${files.length}/${MAX_FILES})` : 'Upload documents'}
+              </span>
+              <span className="hidden rounded-full bg-[#0b0c10]/60 px-2 py-0.5 font-mono text-[10px] font-medium text-[#94A3B8] md:inline">
+                .pdf · .docx · .txt
+              </span>
             </button>
             <input
               ref={fileInputRef}
@@ -292,118 +357,62 @@ export function InputPane({
                 e.target.value = '';
               }}
             />
-          </div>
 
-          {fileError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-[8px] border px-3 py-2 text-xs"
+            <span
+              className="font-mono text-[11px] tabular-nums"
               style={{
-                borderColor: 'var(--accent-danger)',
-                backgroundColor: 'var(--tint-danger)',
-                color: 'var(--text-primary)',
+                color: overLimit ? 'var(--accent-danger)' : 'var(--text-muted)',
               }}
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#F28B82]" strokeWidth={1.5} />
-              <span>{fileError}</span>
-            </div>
-          )}
+              {charCount.toLocaleString()} / {charLimit.toLocaleString()}
+            </span>
 
-          {files.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {files.map((f, idx) => (
-                <span
-                  key={`${f.name}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1 text-[11px] text-[#F1F5F9]"
-                >
-                  <FileText className="h-3 w-3 text-[#6CA4F8]" strokeWidth={1.5} />
-                  <span className="max-w-[200px] truncate">{f.name}</span>
-                  <span className="text-[#565D6D]">
-                    ({Math.max(1, Math.round(f.size / 1024))} KB)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onChangeFiles(files.filter((_, i) => i !== idx))}
-                    aria-label={`Remove ${f.name}`}
-                    className="text-[#94A3B8] hover:text-[#F28B82]"
-                  >
-                    <X className="h-3 w-3" strokeWidth={1.5} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Textarea */}
-          <label htmlFor="client-message-input" className="sr-only">
-            Paste client message
-          </label>
-          <textarea
-            id="client-message-input"
-            value={displayText}
-            onChange={(e) => onChangeRaw(e.target.value)}
-            onPaste={handlePaste}
-            rows={8}
-            placeholder="Drop in an email chain, WhatsApp export, or Slack note from a client..."
-            className="w-full resize-y rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-3.5 text-sm leading-relaxed text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8]"
-          />
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            {maskEnabled && totalMasked > 0 && (
               <span
-                className="font-mono tabular-nums"
+                title={`Redacted: ${maskBreakdown}`}
+                className="inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-[11px] font-medium tabular-nums"
                 style={{
-                  color: overLimit ? 'var(--accent-danger)' : 'var(--text-secondary)',
+                  color: 'var(--accent-info)',
+                  borderColor: 'rgba(108, 164, 248, 0.4)',
+                  backgroundColor: 'var(--tint-info)',
                 }}
               >
-                {charCount.toLocaleString()} / {charLimit.toLocaleString()}
+                {totalMasked} hidden ({maskBreakdown})
               </span>
-              {maskEnabled && totalMasked > 0 && (
-                <span
-                  title={`Redacted: ${maskBreakdown}`}
-                  className="inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-[11px] font-medium tabular-nums"
-                  style={{
-                    color: 'var(--accent-info)',
-                    borderColor: 'var(--accent-info)',
-                    backgroundColor: 'var(--tint-info)',
-                  }}
-                >
-                  {totalMasked} hidden ({maskBreakdown})
-                </span>
-              )}
-              {isEmpty && !isLoading && (
-                <span className="text-[11px] text-[#565D6D]">
-                  Paste a message or attach a file to continue
-                </span>
-              )}
-              {slowLoading && isLoading && (
-                <span className="text-[11px] text-[#F5C85B]">
-                  Free-tier server is waking up (15–45s on first request)…
-                </span>
-              )}
-            </div>
+            )}
 
-            <button
-              type="button"
-              onClick={onAnalyze}
-              disabled={isLoading || isEmpty || overLimit}
-              className="btn-primary w-full sm:w-auto"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  Review brief
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                </>
-              )}
-            </button>
+            {slowLoading && isLoading && (
+              <span className="text-[11px] text-[#F5C85B]">
+                Server is waking up (15–45s on first request)…
+              </span>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={onAnalyze}
+            disabled={isLoading || isEmpty || overLimit}
+            className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                Analyzing...
+              </>
+            ) : (
+              <>
+                Review brief
+                <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Subtle footer note */}
+      <p className="mt-3 text-center text-[11px] text-[#64748b]">
+        Zero database storage · Skip passwords or sensitive API keys · Local history is opt-in
+      </p>
     </section>
   );
 }

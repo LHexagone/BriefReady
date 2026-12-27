@@ -1,14 +1,25 @@
-import { EyeOff, FileCheck2, History, Info, ListChecks, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { EyeOff, FileCheck2, History, Info, RotateCcw } from 'lucide-react';
+import type { WorkspaceSnapshot } from '../types/brief';
+import { HistoryDrawer } from './HistoryDrawer';
+import { StepJourneyBar } from './StepJourneyBar';
 
 interface HeaderProps {
   hasResult: boolean;
   isInputMode: boolean;
   maskEnabled: boolean;
-  openItemsCount?: number;
+  currentStep: 1 | 2 | 3 | 4;
+  localHistoryEnabled: boolean;
+  snapshots: WorkspaceSnapshot[];
+  canSaveSnapshot: boolean;
+  onSelectStep: (step: 1 | 2 | 3 | 4) => void;
   onToggleMask: () => void;
   onOpenInfo: () => void;
-  onOpenHistory: () => void;
-  onOpenResolve?: () => void;
+  onToggleLocalHistory: (enabled: boolean) => void;
+  onSaveSnapshot: (name: string) => void;
+  onResumeSnapshot: (snap: WorkspaceSnapshot) => void;
+  onDeleteSnapshot: (id: string) => void;
+  onClearAllHistory: () => void;
   onToggleMode: () => void;
 }
 
@@ -16,152 +27,212 @@ export function Header({
   hasResult,
   isInputMode,
   maskEnabled,
-  openItemsCount = 0,
+  currentStep,
+  localHistoryEnabled,
+  snapshots,
+  canSaveSnapshot,
+  onSelectStep,
   onToggleMask,
   onOpenInfo,
-  onOpenHistory,
-  onOpenResolve,
+  onToggleLocalHistory,
+  onSaveSnapshot,
+  onResumeSnapshot,
+  onDeleteSnapshot,
+  onClearAllHistory,
   onToggleMode,
 }: HeaderProps) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (historyRef.current && !historyRef.current.contains(e.target as Node)) {
+        setHistoryOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHistoryOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [historyOpen]);
+
   return (
-    <header className="mx-auto max-w-7xl">
-      <div className="panel flex flex-col gap-3 px-4 py-2.5 md:min-h-[52px] md:flex-row md:items-center md:justify-between md:py-2">
-        {/* Left: Brand mark */}
-        <div className="flex items-center justify-between gap-3 md:justify-start">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#3E4452] bg-[#1B1E26] text-[#F1F5F9]">
-              <FileCheck2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+    <header className="sticky top-0 z-40 border-b border-[#242834] bg-[#0b0c10]/85 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-3 sm:px-5 lg:px-6">
+        <div className="relative flex h-[56px] items-center justify-between gap-3">
+          {/* Left: Brand mark */}
+          <button
+            type="button"
+            onClick={() => onSelectStep(1)}
+            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8] focus-visible:outline-offset-2"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363c4d] bg-[#181b23] text-[#F1F5F9] shadow-sm">
+              <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div className="flex items-baseline gap-2">
-              <h1 className="text-sm font-semibold tracking-tight text-[#F1F5F9]">
+              <span className="text-sm font-semibold tracking-tight text-[#F1F5F9]">
                 BriefReady
-              </h1>
-              <span className="hidden text-xs text-[#565D6D] lg:inline">
+              </span>
+              <span className="hidden text-[11px] font-medium text-[#64748b] xl:inline">
                 Scope checker
               </span>
             </div>
+          </button>
+
+          {/* Center (Desktop): Interactive Stepper */}
+          <div className="hidden lg:flex lg:items-center lg:justify-center">
+            <div className="rounded-full border border-[#242834] bg-[#12141a] p-1">
+              <StepJourneyBar
+                currentStep={currentStep}
+                hasResult={hasResult}
+                onSelectStep={onSelectStep}
+                compact
+              />
+            </div>
           </div>
 
-          {/* Mobile right controls */}
-          <div className="flex items-center gap-1.5 md:hidden">
-            {hasResult && !isInputMode && onOpenResolve && (
-              <button
-                type="button"
-                onClick={onOpenResolve}
-                aria-label="Resolve open items"
-                className="btn-secondary !h-8 !px-2.5 text-xs"
-              >
-                <ListChecks className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                {openItemsCount > 0 && <span>{openItemsCount}</span>}
-              </button>
-            )}
+          {/* Right: Single Privacy Toggle + Top-Bar Local History Popover + Utilities */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Compact Privacy Shield Pill */}
             <button
               type="button"
-              onClick={onOpenHistory}
-              aria-label="Local session history"
-              className="btn-secondary !h-8 !px-2.5"
+              role="switch"
+              aria-checked={maskEnabled}
+              aria-label="Hide personal info (emails, phone numbers, names, and places)"
+              onClick={onToggleMask}
+              title={
+                maskEnabled
+                  ? 'PII masking is ON — emails, phones, names, and places are hidden locally'
+                  : 'PII masking is OFF — click to hide personal info locally'
+              }
+              className="inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
+              style={{
+                borderColor: maskEnabled ? 'rgba(110, 231, 160, 0.35)' : 'var(--border-strong)',
+                backgroundColor: maskEnabled ? 'var(--tint-success)' : 'var(--bg-card)',
+                color: maskEnabled ? 'var(--accent-success)' : 'var(--text-secondary)',
+              }}
             >
-              <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="hidden sm:inline">PII Mask</span>
+              <span
+                className="font-mono text-[10px] font-semibold uppercase"
+                style={{ color: maskEnabled ? 'var(--accent-success)' : 'var(--text-muted)' }}
+              >
+                {maskEnabled ? 'ON' : 'OFF'}
+              </span>
             </button>
+
+            {/* Top-Bar Local History Popover Trigger */}
+            <div className="sm:relative" ref={historyRef}>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                aria-expanded={historyOpen}
+                aria-haspopup="dialog"
+                aria-label="Local session history"
+                title="Local session history (browser only)"
+                className="inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
+                style={{
+                  borderColor: historyOpen
+                    ? 'var(--accent-info)'
+                    : localHistoryEnabled
+                      ? 'rgba(108, 164, 248, 0.35)'
+                      : 'var(--border-strong)',
+                  backgroundColor: historyOpen || localHistoryEnabled
+                    ? 'var(--tint-info)'
+                    : 'var(--bg-card)',
+                  color: historyOpen || localHistoryEnabled
+                    ? 'var(--text-primary)'
+                    : 'var(--text-secondary)',
+                }}
+              >
+                <History
+                  className="h-3.5 w-3.5 shrink-0"
+                  strokeWidth={1.75}
+                  style={{
+                    color: historyOpen || localHistoryEnabled ? 'var(--accent-info)' : undefined,
+                  }}
+                  aria-hidden="true"
+                />
+                <span className="hidden md:inline">History</span>
+                {snapshots.length > 0 ? (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums"
+                    style={{
+                      backgroundColor: 'rgba(108, 164, 248, 0.18)',
+                      color: 'var(--accent-info)',
+                    }}
+                  >
+                    {snapshots.length}
+                  </span>
+                ) : (
+                  <span
+                    className="font-mono text-[10px] font-semibold uppercase"
+                    style={{
+                      color: localHistoryEnabled ? 'var(--accent-info)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {localHistoryEnabled ? 'ON' : 'OFF'}
+                  </span>
+                )}
+              </button>
+
+              <HistoryDrawer
+                open={historyOpen}
+                onClose={() => setHistoryOpen(false)}
+                localHistoryEnabled={localHistoryEnabled}
+                onToggleLocalHistory={onToggleLocalHistory}
+                snapshots={snapshots}
+                canSaveSnapshot={canSaveSnapshot}
+                onSaveSnapshot={onSaveSnapshot}
+                onResumeSnapshot={onResumeSnapshot}
+                onDeleteSnapshot={onDeleteSnapshot}
+                onClearAll={onClearAllHistory}
+              />
+            </div>
+
+            {/* How it works icon button */}
             <button
               type="button"
               onClick={onOpenInfo}
               aria-label="How BriefReady works"
-              className="btn-secondary !h-8 !px-2.5"
+              title="How BriefReady works"
+              className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
             >
-              <Info className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
+
+            {/* New / Back button */}
             {hasResult && (
               <button
                 type="button"
                 onClick={onToggleMode}
-                className="btn-primary !h-8 !px-3 text-xs"
+                className="btn-secondary h-[30px] px-3 text-[11px]"
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                {isInputMode ? 'Back' : 'New'}
+                <RotateCcw className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {isInputMode ? 'Back to review' : 'New review'}
+                </span>
+                <span className="sm:hidden">{isInputMode ? 'Back' : 'New'}</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Center: Global Privacy Shield Toggle */}
-        <div className="flex items-center justify-between gap-2.5 border-t border-[#2A2E39] pt-2.5 md:justify-center md:border-t-0 md:pt-0">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
-            <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            <span>
-              Hide personal info:{' '}
-              <strong className={maskEnabled ? 'text-[#F1F5F9]' : 'text-[#565D6D]'}>
-                {maskEnabled ? 'ON' : 'OFF'}
-              </strong>
-            </span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={maskEnabled}
-            aria-label="Hide personal info (emails, phone numbers, names, and places)"
-            onClick={onToggleMask}
-            className="relative flex h-[24px] w-[44px] shrink-0 items-center rounded-full border border-[#3E4452] bg-[#0B0C10] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
-          >
-            <span
-              className="h-[18px] w-[18px] rounded-full transition-transform"
-              style={{
-                transform: maskEnabled ? 'translateX(20px)' : 'translateX(0px)',
-                backgroundColor: maskEnabled ? '#F1F5F9' : '#565D6D',
-              }}
-            />
-          </button>
-        </div>
-
-        {/* Desktop right controls */}
-        <div className="hidden md:flex md:items-center md:gap-2">
-          {hasResult && !isInputMode && onOpenResolve && (
-            <button
-              type="button"
-              onClick={onOpenResolve}
-              className="btn-secondary"
-            >
-              <ListChecks className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              Resolve
-              {openItemsCount > 0 && (
-                <span
-                  className="ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none"
-                  style={{
-                    backgroundColor: 'var(--tint-warning)',
-                    color: 'var(--accent-warning)',
-                  }}
-                >
-                  {openItemsCount}
-                </span>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            className="btn-secondary"
-          >
-            <History className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            History
-          </button>
-          <button
-            type="button"
-            onClick={onOpenInfo}
-            className="btn-secondary"
-          >
-            <Info className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-            How it works
-          </button>
-          {hasResult && (
-            <button
-              type="button"
-              onClick={onToggleMode}
-              className="btn-primary"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              {isInputMode ? 'Back to review' : 'New review'}
-            </button>
-          )}
+        {/* Mobile/Tablet Stepper row */}
+        <div className="flex border-t border-[#242834]/70 py-1.5 lg:hidden">
+          <StepJourneyBar
+            currentStep={currentStep}
+            hasResult={hasResult}
+            onSelectStep={onSelectStep}
+            compact
+          />
         </div>
       </div>
     </header>

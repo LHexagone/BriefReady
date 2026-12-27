@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  ClipboardCheck,
   Copy,
   Edit3,
   Loader2,
@@ -23,7 +22,6 @@ interface QuestionsPanelProps {
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
   onCopyQuestions: (format: 'email' | 'chat') => void;
-  onCopyDraftBrief: () => void;
 }
 
 export function QuestionsPanel({
@@ -37,10 +35,10 @@ export function QuestionsPanel({
   onAddQuestion,
   onRemoveQuestion,
   onCopyQuestions,
-  onCopyDraftBrief,
 }: QuestionsPanelProps) {
   const [format, setFormat] = useState<'email' | 'chat'>('email');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [expandedAnswerIds, setExpandedAnswerIds] = useState<Record<string, boolean>>({});
   const [showAdd, setShowAdd] = useState(false);
   const [newQText, setNewQText] = useState('');
   const [newQPriority, setNewQPriority] = useState<QuestionPriority>('P0');
@@ -99,7 +97,7 @@ export function QuestionsPanel({
             type="button"
             disabled={scopeLocked}
             onClick={() => setShowAdd((v) => !v)}
-            className="btn-secondary !h-[28px] !px-2.5 text-[11px]"
+            className="btn-secondary h-[28px] px-2.5 text-[11px]"
           >
             <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
             Add
@@ -145,7 +143,7 @@ export function QuestionsPanel({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="btn-secondary !h-[26px] !px-2 text-[11px]"
+                        className="btn-secondary h-[26px] px-2 text-[11px]"
                       >
                         Done
                       </button>
@@ -194,19 +192,34 @@ export function QuestionsPanel({
                 </div>
               </div>
 
-              {/* Inline client answer box */}
+              {/* Inline client answer box (collapsed until toggled or filled) */}
               {onAnswerChange && (
-                <div className="pl-6">
-                  <input
-                    type="text"
-                    disabled={scopeLocked}
-                    value={q.inline_answer ?? ''}
-                    onChange={(e) => onAnswerChange(q.id, e.target.value)}
-                    placeholder="Paste or type the client's answer here…"
-                    aria-label={`Client answer for ${q.id}`}
-                    className="w-full rounded-[6px] border border-[#2A2E39] bg-[#0B0C10] px-2.5 py-1 text-[11px] text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#6CA4F8] focus:outline-none disabled:opacity-50"
-                  />
-                </div>
+                (expandedAnswerIds[q.id] || (q.inline_answer ?? '').trim().length > 0) ? (
+                  <div className="pl-6">
+                    <input
+                      type="text"
+                      disabled={scopeLocked}
+                      value={q.inline_answer ?? ''}
+                      onChange={(e) => onAnswerChange(q.id, e.target.value)}
+                      placeholder="Paste or type the client's answer here…"
+                      aria-label={`Client answer for ${q.id}`}
+                      className="w-full rounded-[6px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-[11px] text-[#F1F5F9] placeholder:text-[#64748b] focus:border-[#6CA4F8] focus:outline-none disabled:opacity-50"
+                    />
+                  </div>
+                ) : (
+                  <div className="pl-6">
+                    <button
+                      type="button"
+                      disabled={scopeLocked}
+                      onClick={() =>
+                        setExpandedAnswerIds((prev) => ({ ...prev, [q.id]: true }))
+                      }
+                      className="text-[11px] font-medium text-[#64748b] transition hover:text-[#6CA4F8] disabled:opacity-40"
+                    >
+                      + Log client answer
+                    </button>
+                  </div>
+                )
               )}
             </div>
           );
@@ -229,7 +242,7 @@ export function QuestionsPanel({
               placeholder="Write a polite follow-up question…"
               className="min-w-[160px] flex-1 rounded-full border border-[#2A2E39] bg-[#1B1E26] px-3.5 py-1.5 text-xs text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none"
             />
-            <button type="submit" className="btn-primary !h-[32px]">
+            <button type="submit" className="btn-primary h-[32px]">
               Add
             </button>
           </form>
@@ -261,18 +274,10 @@ export function QuestionsPanel({
               type="button"
               disabled={selectedCount === 0}
               onClick={() => onCopyQuestions(format)}
-              className="btn-secondary !h-[36px] px-3.5"
+              className="btn-secondary h-[36px] px-3.5"
             >
               <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               Copy Questions ({format === 'email' ? 'Email' : 'Chat'})
-            </button>
-            <button
-              type="button"
-              onClick={onCopyDraftBrief}
-              className="btn-secondary !h-[36px] px-3.5"
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              Copy Brief (MD)
             </button>
           </div>
 

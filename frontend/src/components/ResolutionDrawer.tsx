@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
   Loader2,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { SAMPLE_CLIENT_REPLIES } from '../data/samples';
 import type {
@@ -19,8 +18,6 @@ import type {
 } from '../types/brief';
 
 interface ResolutionDrawerProps {
-  open: boolean;
-  onClose: () => void;
   activeSampleId: string | null;
   tensions: FeasibilityTension[];
   resolvedTensions: Record<string, ResolvedTension>;
@@ -38,8 +35,6 @@ interface ResolutionDrawerProps {
 }
 
 export function ResolutionDrawer({
-  open,
-  onClose,
   activeSampleId,
   tensions,
   resolvedTensions,
@@ -57,17 +52,6 @@ export function ResolutionDrawer({
 }: ResolutionDrawerProps) {
   const [replyText, setReplyText] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   const openTensions = tensions.filter((t) => !resolvedTensions[t.id]);
   const tbcFields = fields.filter((f) => f.authorship === 'To be confirmed');
   const totalTracked = tensions.length + fields.filter((f) => f.original_authorship === 'To be confirmed').length;
@@ -83,39 +67,24 @@ export function ResolutionDrawer({
       pendingDiff.promoted_deliverables.length > 0);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
+    <section
       aria-label="Resolve open items"
-      onClick={onClose}
+      className="panel overflow-hidden"
     >
-      <div
-        className="flex h-full w-full max-w-2xl flex-col border-l border-[#2A2E39] bg-[#14161C] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#2A2E39] px-5 py-3.5">
-          <div>
-            <h2 className="text-sm font-semibold text-[#F1F5F9]">Resolve Open Items</h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              {totalTracked > 0
-                ? `${resolvedCount} of ${totalTracked} open items resolved`
-                : 'All items tracked'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close resolution drawer"
-            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#1B1E26] hover:text-[#F1F5F9]"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        </div>
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+          Resolve Open Items
+        </h2>
+        <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+          {totalTracked > 0
+            ? `${resolvedCount} of ${totalTracked} resolved`
+            : 'All resolved'}
+        </span>
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+      {/* Body */}
+      <div className="space-y-4 p-4">
           {/* Open items summary */}
           <div className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#565D6D]">
@@ -173,7 +142,7 @@ export function ResolutionDrawer({
               <button
                 type="button"
                 onClick={() => setReplyText(SAMPLE_CLIENT_REPLIES[sampleKey])}
-                className="btn-secondary !h-[26px] text-[11px]"
+                className="btn-secondary h-[26px] text-[11px]"
               >
                 <Sparkles className="h-3 w-3" strokeWidth={1.5} />
                 Load Sample Client Reply
@@ -186,7 +155,7 @@ export function ResolutionDrawer({
               onChange={(e) => setReplyText(e.target.value)}
               rows={5}
               placeholder="Paste the client's follow-up email or WhatsApp reply here…"
-              className="w-full resize-y rounded-[8px] border border-[#2A2E39] bg-[#0B0C10] p-3 text-xs leading-relaxed text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#6CA4F8] focus:outline-none"
+              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#F1F5F9] placeholder:text-[#64748b] focus:border-[#6CA4F8] focus:outline-none"
             />
 
             {inlineAnsweredCount > 0 && (
@@ -233,7 +202,7 @@ export function ResolutionDrawer({
                   <button
                     type="button"
                     onClick={onClearDiff}
-                    className="btn-secondary !h-[28px] text-[11px]"
+                    className="btn-secondary h-[28px] text-[11px]"
                   >
                     Dismiss
                   </button>
@@ -241,7 +210,7 @@ export function ResolutionDrawer({
                     <button
                       type="button"
                       onClick={onAcceptAll}
-                      className="btn-primary !h-[28px] !px-3 text-[11px]"
+                      className="btn-primary h-[28px] px-3 text-[11px]"
                     >
                       <Check className="h-3 w-3" strokeWidth={2} />
                       Accept All Verified Updates
@@ -271,14 +240,14 @@ export function ResolutionDrawer({
                       <button
                         type="button"
                         onClick={() => onRejectItem('tension', rt.tension_id)}
-                        className="btn-secondary !h-[24px] !px-2 text-[11px]"
+                        className="btn-secondary h-[24px] px-2 text-[11px]"
                       >
                         Reject
                       </button>
                       <button
                         type="button"
                         onClick={() => onAcceptTension(rt)}
-                        className="btn-primary !h-[24px] !px-2.5 text-[11px]"
+                        className="btn-primary h-[24px] px-2.5 text-[11px]"
                       >
                         Accept
                       </button>
@@ -311,14 +280,14 @@ export function ResolutionDrawer({
                       <button
                         type="button"
                         onClick={() => onRejectItem('field', fu.field_key)}
-                        className="btn-secondary !h-[24px] !px-2 text-[11px]"
+                        className="btn-secondary h-[24px] px-2 text-[11px]"
                       >
                         Reject
                       </button>
                       <button
                         type="button"
                         onClick={() => onAcceptField(fu)}
-                        className="btn-primary !h-[24px] !px-2.5 text-[11px]"
+                        className="btn-primary h-[24px] px-2.5 text-[11px]"
                       >
                         Accept
                       </button>
@@ -365,14 +334,14 @@ export function ResolutionDrawer({
                       <button
                         type="button"
                         onClick={() => onRejectItem('deliverable', pd.deliverable_id)}
-                        className="btn-secondary !h-[24px] !px-2 text-[11px]"
+                        className="btn-secondary h-[24px] px-2 text-[11px]"
                       >
                         Reject
                       </button>
                       <button
                         type="button"
                         onClick={() => onAcceptDeliverable(pd)}
-                        className="btn-primary !h-[24px] !px-2.5 text-[11px]"
+                        className="btn-primary h-[24px] px-2.5 text-[11px]"
                       >
                         Accept
                       </button>
@@ -388,8 +357,7 @@ export function ResolutionDrawer({
               ))}
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </section>
   );
 }
