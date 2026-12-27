@@ -52,7 +52,7 @@ Set-Location backend
 
 In `backend/.env`:
 - **Zero-key Local Demo mode**: `BRIEFREADY_MOCK_MODE=true`
-- **Live Gemini mode**: set `GEMINI_API_KEY=<your key>`, `GEMINI_MODEL=gemini-2.5-flash`, and `BRIEFREADY_MOCK_MODE=false`.
+- **Live Gemini mode**: set `GEMINI_API_KEY=<your key>`, `GEMINI_MODEL=gemini-3.5-flash-lite`, and `BRIEFREADY_MOCK_MODE=false`.
 
 ### 2. Frontend (React 19 + Vite + TypeScript + Tailwind CSS)
 
@@ -89,6 +89,6 @@ npm run build
 
 - **Frontend Stack**: React 19, Vite 6, TypeScript, Tailwind CSS v4, Lucide Icons, Vitest.
 - **Backend Stack**: FastAPI, Uvicorn, Pydantic v2, pydantic-settings, `pypdf`, `python-docx`, `python-multipart`, `google-genai`, httpx, pytest.
-- **External Model API**: Google Gemini Flash (`gemini-2.5-flash` configurable via `GEMINI_MODEL`), invoked server-side only with `temperature=0.0` and strict JSON schema enforcement.
+- **External Model API**: Google Gemini Flash (`gemini-3.5-flash-lite` configurable via `GEMINI_MODEL`), invoked server-side only with `temperature=0.0` and strict JSON schema enforcement.
 - **Privacy Guarantee**: Zero database storage and zero server-side logging of client message or document bodies.
 - **AI Assistance Disclosure**: Built with AI coding assistance alongside the BriefReady team.
