@@ -27,7 +27,7 @@ export function StatusBadge({ status }: { status: RequirementStatus }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-success)',
-          borderColor: 'var(--accent-success)',
+          borderColor: 'var(--border-success)',
           backgroundColor: 'var(--tint-success)',
         }}
       >
@@ -42,7 +42,7 @@ export function StatusBadge({ status }: { status: RequirementStatus }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-warning)',
-          borderColor: 'var(--accent-warning)',
+          borderColor: 'var(--border-warning)',
           backgroundColor: 'var(--tint-warning)',
         }}
       >
@@ -73,7 +73,7 @@ export function RiskBadge({ risk }: { risk: RiskType }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-danger)',
-          borderColor: 'var(--accent-danger)',
+          borderColor: 'var(--border-danger)',
           backgroundColor: 'var(--tint-danger)',
         }}
       >
@@ -88,7 +88,7 @@ export function RiskBadge({ risk }: { risk: RiskType }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-ai)',
-          borderColor: 'var(--accent-ai)',
+          borderColor: 'var(--border-ai)',
           backgroundColor: 'var(--tint-ai)',
         }}
       >
@@ -102,7 +102,7 @@ export function RiskBadge({ risk }: { risk: RiskType }) {
       className={PILL_BASE}
       style={{
         color: 'var(--accent-info)',
-        borderColor: 'var(--accent-info)',
+        borderColor: 'var(--border-info)',
         backgroundColor: 'var(--tint-info)',
       }}
     >
@@ -119,7 +119,7 @@ export function AuthorshipBadge({ authorship }: { authorship: Authorship }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-success)',
-          borderColor: 'var(--accent-success)',
+          borderColor: 'var(--border-success)',
           backgroundColor: 'var(--tint-success)',
         }}
       >
@@ -134,7 +134,7 @@ export function AuthorshipBadge({ authorship }: { authorship: Authorship }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-ai)',
-          borderColor: 'var(--accent-ai)',
+          borderColor: 'var(--border-ai)',
           backgroundColor: 'var(--tint-ai)',
         }}
       >
@@ -165,7 +165,7 @@ export function PriorityBadge({ priority }: { priority: QuestionPriority }) {
         className={PILL_BASE}
         style={{
           color: 'var(--accent-danger)',
-          borderColor: 'var(--accent-danger)',
+          borderColor: 'var(--border-danger)',
           backgroundColor: 'var(--tint-danger)',
         }}
       >

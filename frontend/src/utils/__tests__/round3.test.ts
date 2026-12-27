@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  exportBriefPdf,
   formatClientReadyHtml,
   formatClientReadyMarkdown,
+  getExportFileBaseName,
   slugifyTitle,
 } from '../exporters';
 import {
@@ -40,7 +42,7 @@ function makeLocalStorageMock() {
 }
 
 describe('validateUploadFiles', () => {
-  it('accepts valid pdf, docx, and txt files up to 3 files and 5 MB', () => {
+  it('accepts valid pdf, docx, txt, and image files up to 3 files and 5 MB', () => {
     const f1 = new File(['hello'], 'brief.pdf', { type: 'application/pdf' });
     const f2 = new File(['world'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     const f3 = new File(['chat'], 'thread.txt', { type: 'text/plain' });
@@ -48,11 +50,18 @@ describe('validateUploadFiles', () => {
     const res = validateUploadFiles([f1, f2, f3], 0);
     expect(res.error).toBeNull();
     expect(res.accepted).toHaveLength(3);
+
+    const png = new File(['img'], 'screen.png', { type: 'image/png' });
+    const jpg = new File(['img'], 'photo.jpg', { type: 'image/jpeg' });
+    const jpeg = new File(['img'], 'scan.JPEG', { type: 'image/jpeg' });
+    const webp = new File(['img'], 'shot.webp', { type: 'image/webp' });
+    expect(validateUploadFiles([png, jpg, jpeg], 0).error).toBeNull();
+    expect(validateUploadFiles([webp], 0).error).toBeNull();
   });
 
   it('rejects unsupported extensions, empty files, oversized files, and >3 files', () => {
-    const img = new File(['x'], 'photo.png', { type: 'image/png' });
-    expect(validateUploadFiles([img], 0).error).toMatch(/Unsupported file type/i);
+    const zip = new File(['x'], 'archive.zip', { type: 'application/zip' });
+    expect(validateUploadFiles([zip], 0).error).toMatch(/Unsupported file type/i);
 
     const empty = new File([], 'empty.txt', { type: 'text/plain' });
     expect(validateUploadFiles([empty], 0).error).toMatch(/empty/i);
@@ -126,6 +135,89 @@ describe('exporters', () => {
     expect(slugifyTitle('To be confirmed')).toBe('briefready-project-brief');
   });
 
+  it('derives export base filenames from the project_title field', () => {
+    expect(getExportFileBaseName(fields)).toBe('briefready-acme-brochure-site-brief');
+    expect(
+      getExportFileBaseName([{ ...fields[0], value: 'To be confirmed' }]),
+    ).toBe('briefready-project-brief');
+    expect(
+      getExportFileBaseName([{ ...fields[0], value: 'BriefReady Portal' }]),
+    ).toBe('briefready-portal-brief');
+    expect(getExportFileBaseName([])).toBe('briefready-project-brief');
+  });
+
+  it('sets document.title and iframe document.title to project filename during PDF export and restores it', () => {
+    vi.useFakeTimers();
+    const originalWindow = globalThis.window;
+    const originalDocument = globalThis.document;
+
+    let titleAtPrint = '';
+    const iframeDoc = {
+      title: '',
+      open: vi.fn(),
+      write: vi.fn(),
+      close: vi.fn(),
+    };
+    const parentNode = {
+      removeChild: vi.fn(),
+    };
+    const iframeWin = {
+      document: iframeDoc,
+      focus: vi.fn(),
+      print: vi.fn(() => {
+        titleAtPrint = mockDocument.title;
+      }),
+      addEventListener: vi.fn(),
+    };
+    const iframeEl = {
+      style: {} as Record<string, string>,
+      setAttribute: vi.fn(),
+      contentDocument: iframeDoc,
+      contentWindow: iframeWin,
+      parentNode,
+    };
+    const mockDocument = {
+      title: 'BriefReady — Project Brief Review Tool',
+      createElement: vi.fn(() => iframeEl),
+      body: {
+        appendChild: vi.fn(),
+        removeChild: vi.fn(),
+      },
+    };
+    const mockWindow = {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      addEventListener: vi.fn(),
+    };
+
+    vi.stubGlobal('document', mockDocument);
+    vi.stubGlobal('window', mockWindow);
+
+    try {
+      const ok = exportBriefPdf({
+        data: null,
+        fields,
+        deliverables,
+        questions,
+        resolvedTensions: {},
+        scopeLock,
+      });
+      expect(ok).toBe(true);
+      expect(iframeDoc.title).toBe('briefready-acme-brochure-site-brief');
+
+      vi.advanceTimersByTime(150);
+      expect(iframeWin.print).toHaveBeenCalledTimes(1);
+      expect(titleAtPrint).toBe('briefready-acme-brochure-site-brief');
+
+      vi.advanceTimersByTime(1500);
+      expect(mockDocument.title).toBe('BriefReady — Project Brief Review Tool');
+      expect(parentNode.removeChild).toHaveBeenCalledWith(iframeEl);
+    } finally {
+      vi.stubGlobal('document', originalDocument);
+      vi.stubGlobal('window', originalWindow);
+      vi.useRealTimers();
+    }
+  });
+
   it('generates Markdown and HTML exports with Proof Trail Appendix and authorship tags', () => {
     const bundle = {
       data: null as AnalyzeResponse | null,
@@ -149,6 +241,50 @@ describe('exporters', () => {
     expect(html).toContain('Proof Trail Appendix');
     expect(html).toContain('Exclude blog from Phase 1');
     expect(html).toContain('Timeline (To be confirmed)');
+    expect(html).toContain('@page');
+    expect(html).toContain('print-color-adjust: exact');
+    expect(html).toContain('.no-print');
+    expect(html).toContain('1 / 1 confirmed');
+    expect(html).toContain('Scope-Locked');
+    expect(html).not.toContain('2026-12-27 20:00');
+    expect(html).not.toContain('Exported');
+    expect(html).toContain('P0 • Must-Answer');
+    expect(html).toContain('Missing timeline');
+  });
+
+  it('renders resolved tensions section and escapes HTML special characters safely', () => {
+    const html = formatClientReadyHtml({
+      data: null,
+      fields: [
+        {
+          ...fields[0],
+          value: 'Portal <script>alert(1)</script>',
+        },
+      ],
+      deliverables,
+      questions,
+      resolvedTensions: {
+        t1: {
+          tension_id: 't1',
+          title: 'Launch date vs full CMS',
+          resolution_summary: 'Ship brochure site first; CMS moves to Phase 2.',
+          verified_quote: {
+            quote: 'Launch brochure site first <now>',
+            start_index: 0,
+            end_index: 32,
+            source_label: 'Reply 2 — Maya',
+          },
+        },
+      },
+      scopeLock,
+    });
+
+    expect(html).toContain('Resolved Conflicts &amp; Decisions');
+    expect(html).toContain('Launch date vs full CMS');
+    expect(html).toContain('Ship brochure site first; CMS moves to Phase 2.');
+    expect(html).toContain('Reply 2 — Maya');
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   });
 });
 

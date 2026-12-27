@@ -63,23 +63,23 @@ export function Header({
   }, [historyOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#242834] bg-[#0b0c10]/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#242834] bg-[#0e1015]/85 backdrop-blur-md">
       <div className="mx-auto max-w-7xl px-3 sm:px-5 lg:px-6">
         <div className="relative flex h-[56px] items-center justify-between gap-3">
           {/* Left: Brand mark */}
           <button
             type="button"
             onClick={() => onSelectStep(1)}
-            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8] focus-visible:outline-offset-2"
+            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf] focus-visible:outline-offset-2"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363c4d] bg-[#181b23] text-[#F1F5F9] shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363c4d] bg-[#1a1d25] text-[#e2e6ec] shadow-sm">
               <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-sm font-semibold tracking-tight text-[#F1F5F9]">
+              <span className="text-sm font-semibold tracking-tight text-[#e2e6ec]">
                 BriefReady
               </span>
-              <span className="hidden text-[11px] font-medium text-[#64748b] xl:inline">
+              <span className="hidden text-[11px] font-medium text-[#636d7e] xl:inline">
                 Scope checker
               </span>
             </div>
@@ -87,7 +87,7 @@ export function Header({
 
           {/* Center (Desktop): Interactive Stepper */}
           <div className="hidden lg:flex lg:items-center lg:justify-center">
-            <div className="rounded-full border border-[#242834] bg-[#12141a] p-1">
+            <div className="rounded-full border border-[#242834] bg-[#14171e] p-1">
               <StepJourneyBar
                 currentStep={currentStep}
                 hasResult={hasResult}
@@ -111,9 +111,9 @@ export function Header({
                   ? 'PII masking is ON — emails, phones, names, and places are hidden locally'
                   : 'PII masking is OFF — click to hide personal info locally'
               }
-              className="inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
+              className="inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
               style={{
-                borderColor: maskEnabled ? 'rgba(110, 231, 160, 0.35)' : 'var(--border-strong)',
+                borderColor: maskEnabled ? 'rgba(111, 168, 137, 0.35)' : 'var(--border-strong)',
                 backgroundColor: maskEnabled ? 'var(--tint-success)' : 'var(--bg-card)',
                 color: maskEnabled ? 'var(--accent-success)' : 'var(--text-secondary)',
               }}
@@ -137,12 +137,12 @@ export function Header({
                 aria-haspopup="dialog"
                 aria-label="Local session history"
                 title="Local session history (browser only)"
-                className="inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
+                className="inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
                 style={{
                   borderColor: historyOpen
                     ? 'var(--accent-info)'
                     : localHistoryEnabled
-                      ? 'rgba(108, 164, 248, 0.35)'
+                      ? 'rgba(122, 151, 191, 0.35)'
                       : 'var(--border-strong)',
                   backgroundColor: historyOpen || localHistoryEnabled
                     ? 'var(--tint-info)'
@@ -165,7 +165,7 @@ export function Header({
                   <span
                     className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums"
                     style={{
-                      backgroundColor: 'rgba(108, 164, 248, 0.18)',
+                      backgroundColor: 'rgba(122, 151, 191, 0.18)',
                       color: 'var(--accent-info)',
                     }}
                   >

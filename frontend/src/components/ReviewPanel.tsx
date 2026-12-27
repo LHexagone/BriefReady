@@ -48,7 +48,7 @@ export function ReviewPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
         <h2
           id="tensions-heading"
-          className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]"
+          className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]"
         >
           Feasibility Tensions &amp; Risks
         </h2>
@@ -56,7 +56,7 @@ export function ReviewPanel({
         <button
           type="button"
           onClick={() => setShowAllReqs((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs font-medium transition hover:text-[#F1F5F9]"
+          className="inline-flex items-center gap-1 text-xs font-medium transition hover:text-[#e2e6ec]"
           style={{ color: 'var(--accent-info)' }}
         >
           <Filter className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -111,7 +111,7 @@ export function ReviewPanel({
                         aria-hidden="true"
                       />
                     )}
-                    <h3 className="text-sm font-semibold text-[#F1F5F9]">{t.title}</h3>
+                    <h3 className="text-sm font-semibold text-[#e2e6ec]">{t.title}</h3>
                     {t.is_cross_message && (
                       <span
                         className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
@@ -139,14 +139,14 @@ export function ReviewPanel({
                   </div>
                   <RiskBadge risk={t.risk_type} />
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#94A3B8]">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#8b95a5]">
                   {t.description}
                 </p>
 
                 {resolved && (
-                  <div className="mt-2 rounded-[6px] border border-[#6EE7A0]/30 bg-[#0B0C10] px-2.5 py-1.5 text-[11px] text-[#6EE7A0]">
+                  <div className="mt-2 rounded-[6px] border border-[#6fa889]/30 bg-[#0e1015] px-2.5 py-1.5 text-[11px] text-[#6fa889]">
                     <strong>Resolution:</strong> {resolved.resolution_summary}{' '}
-                    <span className="italic text-[#94A3B8]">
+                    <span className="italic text-[#8b95a5]">
                       (&ldquo;{resolved.verified_quote.quote}&rdquo;)
                     </span>
                   </div>
@@ -172,11 +172,11 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_a, end: t.end_a }], t.id)}
-                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#94A3B8] hover:text-[#F1F5F9]"
+                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#8b95a5] hover:text-[#e2e6ec]"
                   >
                     &ldquo;{t.quote_a}&rdquo;
                     {t.source_label_a && (
-                      <span className="ml-1 not-italic text-[#6CA4F8]">
+                      <span className="ml-1 not-italic text-[#7a97bf]">
                         ({t.source_label_a})
                       </span>
                     )}
@@ -184,11 +184,11 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_b, end: t.end_b }], t.id)}
-                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#94A3B8] hover:text-[#F1F5F9]"
+                    className="rounded-full border border-[#3E4452] bg-[#14161C] px-2.5 py-0.5 text-[11px] italic text-[#8b95a5] hover:text-[#e2e6ec]"
                   >
                     &ldquo;{t.quote_b}&rdquo;
                     {t.source_label_b && (
-                      <span className="ml-1 not-italic text-[#6CA4F8]">
+                      <span className="ml-1 not-italic text-[#7a97bf]">
                         ({t.source_label_b})
                       </span>
                     )}
@@ -201,7 +201,7 @@ export function ReviewPanel({
         {hasVague && (
           <div className={`space-y-2 ${hasTensions ? 'border-t border-[#242834] pt-3' : ''}`}>
             {hasTensions && (
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#636d7e]">
                 Vague Wording to Clarify ({data.vague_terms.length})
               </h3>
             )}
@@ -231,17 +231,17 @@ export function ReviewPanel({
                         aria-hidden="true"
                       />
                       <div className="min-w-0">
-                        <span className="font-semibold text-[#F1F5F9]">
+                        <span className="font-semibold text-[#e2e6ec]">
                           &ldquo;{vt.term}&rdquo;
                         </span>{' '}
-                        <span className="text-[#94A3B8]">{vt.clarification_note}</span>
+                        <span className="text-[#8b95a5]">{vt.clarification_note}</span>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2 pl-5 text-[11px] sm:pl-0">
                       {vt.source_label && (
-                        <span className="text-[#6CA4F8]">{vt.source_label}</span>
+                        <span className="text-[#7a97bf]">{vt.source_label}</span>
                       )}
-                      <span className="font-medium text-[#64748b]">
+                      <span className="font-medium text-[#636d7e]">
                         {vt.risk_type} risk
                       </span>
                     </div>
@@ -253,7 +253,7 @@ export function ReviewPanel({
         )}
 
         {!hasTensions && !hasVague && (
-          <p className="text-xs text-[#94A3B8]">
+          <p className="text-xs text-[#8b95a5]">
             No internal timeline conflicts or vague buzzwords detected.
           </p>
         )}
@@ -265,7 +265,7 @@ export function ReviewPanel({
                 Verified Requirements
               </span>
               <div
-                className="flex flex-wrap gap-0.5 rounded-[8px] border border-[#2A2E39] bg-[#0B0C10] p-[2px]"
+                className="flex flex-wrap gap-0.5 rounded-[8px] border border-[#2A2E39] bg-[#0e1015] p-[2px]"
                 role="group"
                 aria-label="Filter requirements by status"
               >
@@ -281,8 +281,8 @@ export function ReviewPanel({
                       onClick={() => setStatusFilter(status)}
                       className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                         statusFilter === status
-                          ? 'bg-[#2A2E39] text-[#F1F5F9]'
-                          : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                          ? 'bg-[#2A2E39] text-[#e2e6ec]'
+                          : 'text-[#8b95a5] hover:text-[#e2e6ec]'
                       }`}
                     >
                       {status} <span className="opacity-70">({count})</span>
@@ -322,9 +322,9 @@ export function ReviewPanel({
                         <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#565D6D]">
                           {req.type}
                         </span>
-                        <span className="text-[#F1F5F9]">{req.summary}</span>
+                        <span className="text-[#e2e6ec]">{req.summary}</span>
                         {req.source_label && (
-                          <span className="ml-2 text-[10px] text-[#6CA4F8]">
+                          <span className="ml-2 text-[10px] text-[#7a97bf]">
                             {req.source_label}
                           </span>
                         )}

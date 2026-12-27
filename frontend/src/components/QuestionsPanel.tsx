@@ -61,19 +61,19 @@ export function QuestionsPanel({
       className="panel overflow-hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
           Client Questions (P0 / P1)
         </h2>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0B0C10] p-[3px]">
+          <div className="inline-flex rounded-[8px] border border-[#2A2E39] bg-[#0e1015] p-[3px]">
             <button
               type="button"
               onClick={() => setFormat('email')}
               className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                 format === 'email'
-                  ? 'bg-[#2A2E39] text-[#F1F5F9]'
-                  : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                  ? 'bg-[#2A2E39] text-[#e2e6ec]'
+                  : 'text-[#8b95a5] hover:text-[#e2e6ec]'
               }`}
             >
               <Mail className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -84,8 +84,8 @@ export function QuestionsPanel({
               onClick={() => setFormat('chat')}
               className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
                 format === 'chat'
-                  ? 'bg-[#2A2E39] text-[#F1F5F9]'
-                  : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                  ? 'bg-[#2A2E39] text-[#e2e6ec]'
+                  : 'text-[#8b95a5] hover:text-[#e2e6ec]'
               }`}
             >
               <MessageSquare className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -124,7 +124,7 @@ export function QuestionsPanel({
                   id={`select-${q.id}`}
                   checked={q.selected}
                   onChange={() => onToggleQuestion(q.id)}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0B0C10] accent-[#F1F5F9]"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#3E4452] bg-[#0e1015] accent-[#e2e6ec]"
                 />
 
                 <div className="min-w-0 flex-1 text-xs leading-relaxed">
@@ -138,7 +138,7 @@ export function QuestionsPanel({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === 'Escape') setEditingId(null);
                         }}
-                        className="flex-1 rounded-[6px] border border-[#3E4452] bg-[#0B0C10] px-2 py-1 text-xs text-[#F1F5F9] focus:border-[#6CA4F8] focus:outline-none"
+                        className="flex-1 rounded-[6px] border border-[#3E4452] bg-[#0e1015] px-2 py-1 text-xs text-[#e2e6ec] focus:border-[#7a97bf] focus:outline-none"
                       />
                       <button
                         type="button"
@@ -161,7 +161,7 @@ export function QuestionsPanel({
                       >
                         {q.priority}
                       </span>
-                      <span className={q.selected ? 'text-[#F1F5F9]' : 'text-[#94A3B8]'}>
+                      <span className={q.selected ? 'text-[#e2e6ec]' : 'text-[#8b95a5]'}>
                         {q.question}
                       </span>
                     </label>
@@ -174,7 +174,7 @@ export function QuestionsPanel({
                     disabled={scopeLocked}
                     onClick={() => setEditingId(editingId === q.id ? null : q.id)}
                     aria-label="Edit question"
-                    className="rounded p-1 text-[#565D6D] hover:text-[#F1F5F9] disabled:opacity-40"
+                    className="rounded p-1 text-[#565D6D] hover:text-[#e2e6ec] disabled:opacity-40"
                   >
                     <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                   </button>
@@ -184,7 +184,7 @@ export function QuestionsPanel({
                       disabled={scopeLocked}
                       onClick={() => onRemoveQuestion(q.id)}
                       aria-label="Remove question"
-                      className="rounded p-1 text-[#565D6D] hover:text-[#F28B82] disabled:opacity-40"
+                      className="rounded p-1 text-[#565D6D] hover:text-[#c47a78] disabled:opacity-40"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -203,7 +203,7 @@ export function QuestionsPanel({
                       onChange={(e) => onAnswerChange(q.id, e.target.value)}
                       placeholder="Paste or type the client's answer here…"
                       aria-label={`Client answer for ${q.id}`}
-                      className="w-full rounded-[6px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-[11px] text-[#F1F5F9] placeholder:text-[#64748b] focus:border-[#6CA4F8] focus:outline-none disabled:opacity-50"
+                      className="w-full rounded-[6px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-[11px] text-[#e2e6ec] placeholder:text-[#636d7e] focus:border-[#7a97bf] focus:outline-none disabled:opacity-50"
                     />
                   </div>
                 ) : (
@@ -214,7 +214,7 @@ export function QuestionsPanel({
                       onClick={() =>
                         setExpandedAnswerIds((prev) => ({ ...prev, [q.id]: true }))
                       }
-                      className="text-[11px] font-medium text-[#64748b] transition hover:text-[#6CA4F8] disabled:opacity-40"
+                      className="text-[11px] font-medium text-[#636d7e] transition hover:text-[#7a97bf] disabled:opacity-40"
                     >
                       + Log client answer
                     </button>
@@ -230,7 +230,7 @@ export function QuestionsPanel({
             <select
               value={newQPriority}
               onChange={(e) => setNewQPriority(e.target.value as QuestionPriority)}
-              className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1.5 font-mono text-xs text-[#F1F5F9]"
+              className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1.5 font-mono text-xs text-[#e2e6ec]"
             >
               <option value="P0">P0</option>
               <option value="P1">P1</option>
@@ -240,7 +240,7 @@ export function QuestionsPanel({
               value={newQText}
               onChange={(e) => setNewQText(e.target.value)}
               placeholder="Write a polite follow-up question…"
-              className="min-w-[160px] flex-1 rounded-full border border-[#2A2E39] bg-[#1B1E26] px-3.5 py-1.5 text-xs text-[#F1F5F9] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none"
+              className="min-w-[160px] flex-1 rounded-full border border-[#2A2E39] bg-[#1B1E26] px-3.5 py-1.5 text-xs text-[#e2e6ec] placeholder:text-[#565D6D] focus:border-[#3E4452] focus:outline-none"
             />
             <button type="submit" className="btn-primary h-[32px]">
               Add
@@ -281,7 +281,7 @@ export function QuestionsPanel({
             </button>
           </div>
 
-          <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+          <span className="font-mono text-[11px] text-[#8b95a5] tabular-nums">
             {selectedCount} of {questions.length} selected
           </span>
         </div>

@@ -73,9 +73,9 @@ export function InteractiveBackground() {
           smoothY,
           SPOTLIGHT_RADIUS,
         );
-        grad.addColorStop(0, 'rgba(108, 164, 248, 0.032)');
-        grad.addColorStop(0.55, 'rgba(181, 139, 247, 0.012)');
-        grad.addColorStop(1, 'rgba(108, 164, 248, 0)');
+        grad.addColorStop(0, 'rgba(122, 151, 191, 0.024)');
+        grad.addColorStop(0.55, 'rgba(153, 136, 184, 0.01)');
+        grad.addColorStop(1, 'rgba(122, 151, 191, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, height);
       }
@@ -128,11 +128,11 @@ export function InteractiveBackground() {
 
           if (intensity > 0.01) {
             const radius = BASE_RADIUS + (MAX_RADIUS - BASE_RADIUS) * intensity;
-            const colorBlend = intensity * 0.55;
-            // Blend base #202430 (32,36,48) toward #6ca4f8 (108,164,248) with faint #b58bf7 (181,139,247)
-            const targetR = 108 + (181 - 108) * purpleMix;
-            const targetG = 164 + (139 - 164) * purpleMix;
-            const targetB = 248 + (247 - 248) * purpleMix;
+            const colorBlend = intensity * 0.4;
+            // Blend base #202430 (32,36,48) toward #7a97bf (122,151,191) with faint #9988b8 (153,136,184)
+            const targetR = 122 + (153 - 122) * purpleMix;
+            const targetG = 151 + (136 - 151) * purpleMix;
+            const targetB = 191 + (184 - 191) * purpleMix;
             const cr = Math.round(32 + (targetR - 32) * colorBlend);
             const cg = Math.round(36 + (targetG - 36) * colorBlend);
             const cb = Math.round(48 + (targetB - 48) * colorBlend);

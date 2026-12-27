@@ -67,19 +67,19 @@ export function StepJourneyBar({
           const chipClass = `inline-flex items-center gap-1.5 rounded-full border ${
             compact ? 'px-2.5 py-1' : 'px-3 py-1'
           } transition ${
-            canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[#F1F5F9]' : 'cursor-default'
+            canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[#e2e6ec]' : 'cursor-default'
           }`;
 
           const chipStyle: React.CSSProperties = {
             borderColor: isActive
-              ? 'rgba(108, 164, 248, 0.55)'
+              ? 'rgba(122, 151, 191, 0.55)'
               : isDone
-                ? 'rgba(110, 231, 160, 0.35)'
+                ? 'rgba(111, 168, 137, 0.35)'
                 : 'transparent',
             backgroundColor: isActive
               ? 'var(--tint-info)'
               : isDone
-                ? 'rgba(110, 231, 160, 0.06)'
+                ? 'rgba(111, 168, 137, 0.06)'
                 : 'transparent',
             color: isActive
               ? 'var(--text-primary)'

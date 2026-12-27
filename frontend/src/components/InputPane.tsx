@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowRight,
   FileText,
+  Image as ImageIcon,
   Loader2,
   MessageSquareText,
   ShieldCheck,
@@ -10,13 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { SAMPLE_MESSAGES } from '../data/samples';
+import { getFileKey, isImageFile, type FileOcrState } from '../utils/ocr';
 import { maskPII } from '../utils/piiMasker';
 
 const MAX_TEXT_CHARS = 10000;
 const MAX_UPLOAD_CHARS = 25000;
 const MAX_FILES = 3;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt'];
+const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.png', '.jpg', '.jpeg', '.webp'];
 
 function detectThreadMode(text: string): boolean {
   const lines = text.split(/\r?\n/);
@@ -49,7 +51,7 @@ export function validateUploadFiles(
     if (!okExt) {
       return {
         accepted,
-        error: `Unsupported file type '${file.name}'. Please upload .pdf, .docx, or .txt files only.`,
+        error: `Unsupported file type '${file.name}'. Please upload .pdf, .docx, .txt, .png, .jpg, or .webp files only.`,
       };
     }
     if (file.size === 0) {
@@ -74,6 +76,7 @@ interface InputPaneProps {
   onChangeRaw: (value: string) => void;
   files: File[];
   onChangeFiles: (files: File[]) => void;
+  fileOcrStates?: Record<string, FileOcrState>;
   activeSampleId?: string | null;
   onSelectSampleId?: (sampleId: string | null) => void;
   maskEnabled: boolean;
@@ -88,6 +91,7 @@ export function InputPane({
   onChangeRaw,
   files,
   onChangeFiles,
+  fileOcrStates = {},
   activeSampleId = null,
   onSelectSampleId,
   maskEnabled,
@@ -116,9 +120,24 @@ export function InputPane({
     .filter(Boolean)
     .join(', ');
 
+  const isOcrRunning = files.some((f) => fileOcrStates[getFileKey(f)]?.status === 'processing');
+  const ocrErrors = files
+    .map((f) => fileOcrStates[getFileKey(f)])
+    .filter((s): s is FileOcrState => s?.status === 'error' && Boolean(s.error))
+    .map((s) => s.error as string);
+
+  const ocrExtractedCharCount = files.reduce((total, f) => {
+    const state = fileOcrStates[getFileKey(f)];
+    if (state?.status === 'done' && state.usedOcr && state.extractedText) {
+      const text = maskEnabled ? maskPII(state.extractedText).maskedText : state.extractedText;
+      return total + text.length;
+    }
+    return total;
+  }, 0);
+
   const isMultiMode = files.length > 0 || detectThreadMode(rawText);
   const charLimit = files.length > 0 ? MAX_UPLOAD_CHARS : MAX_TEXT_CHARS;
-  const charCount = displayText.length;
+  const charCount = displayText.length + ocrExtractedCharCount;
   const overLimit = charCount > charLimit;
   const isEmpty = rawText.trim().length === 0 && files.length === 0;
 
@@ -159,7 +178,7 @@ export function InputPane({
       {/* Hero heading */}
       <div className="mb-6 text-center sm:mb-7">
         <div className="inline-flex flex-wrap items-center justify-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#F1F5F9] sm:text-[28px]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#e2e6ec] sm:text-[28px]">
             Turn messy client threads into verified briefs
           </h1>
           {isMultiMode && (
@@ -176,10 +195,10 @@ export function InputPane({
             </span>
           )}
         </div>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[#94A3B8]">
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[#8b95a5]">
           Extract verbatim quotes, catch vague wording or contradictions, and draft follow-up
           questions — anything unstated stays{' '}
-          <span className="font-medium text-[#F1F5F9]">To be confirmed</span>.
+          <span className="font-medium text-[#e2e6ec]">To be confirmed</span>.
         </p>
       </div>
 
@@ -208,23 +227,23 @@ export function InputPane({
           <div
             className="animate-fade-in pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 backdrop-blur-[2px]"
             style={{
-              backgroundColor: 'rgba(11, 12, 16, 0.85)',
+              backgroundColor: 'rgba(14, 16, 21, 0.85)',
               border: '2px dashed var(--accent-info)',
               borderRadius: '14px',
             }}
           >
-            <Upload className="h-7 w-7 text-[#6CA4F8]" strokeWidth={1.5} aria-hidden="true" />
-            <p className="text-sm font-medium text-[#F1F5F9]">
-              Drop .pdf, .docx, or .txt files to attach
+            <Upload className="h-7 w-7 text-[#7a97bf]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="text-sm font-medium text-[#e2e6ec]">
+              Drop .pdf, .docx, .txt, or image files to attach
             </p>
-            <p className="text-xs text-[#94A3B8]">Max {MAX_FILES} files, 5 MB each</p>
+            <p className="text-xs text-[#8b95a5]">Max {MAX_FILES} files, 5 MB each</p>
           </div>
         )}
 
         {/* Top bar: Sample pills */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#181b23]/60 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium text-[#64748b]">Try a sample:</span>
+            <span className="mr-1 text-[11px] font-medium text-[#636d7e]">Try a sample:</span>
             {SAMPLE_MESSAGES.map((sample) => {
               const isActive = activeSampleId === sample.id;
               return (
@@ -250,7 +269,7 @@ export function InputPane({
             })}
           </div>
 
-          <span className="hidden items-center gap-1.5 text-[11px] text-[#64748b] lg:inline-flex">
+          <span className="hidden items-center gap-1.5 text-[11px] text-[#636d7e] lg:inline-flex">
             <ShieldCheck
               className="h-3.5 w-3.5"
               strokeWidth={1.75}
@@ -267,18 +286,28 @@ export function InputPane({
 
         {/* Textarea body */}
         <div className="p-4 pb-3">
-          {fileError && (
+          {(fileError || ocrErrors.length > 0) && (
             <div
               role="alert"
-              className="mb-3 flex items-center gap-2 rounded-[10px] border px-3 py-2 text-xs"
+              className="mb-3 flex flex-col gap-1 rounded-[10px] border px-3 py-2 text-xs"
               style={{
                 borderColor: 'var(--accent-danger)',
                 backgroundColor: 'var(--tint-danger)',
                 color: 'var(--text-primary)',
               }}
             >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#F28B82]" strokeWidth={1.75} />
-              <span>{fileError}</span>
+              {fileError && (
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#c47a78]" strokeWidth={1.75} />
+                  <span>{fileError}</span>
+                </div>
+              )}
+              {ocrErrors.map((msg, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#c47a78]" strokeWidth={1.75} />
+                  <span>{msg}</span>
+                </div>
+              ))}
             </div>
           )}
 
@@ -294,63 +323,97 @@ export function InputPane({
             }}
             onPaste={handlePaste}
             rows={9}
-            placeholder="Paste an email chain, WhatsApp export, or Slack note from a client — or drag & drop .pdf, .docx, or .txt files anywhere here..."
-            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#F1F5F9] placeholder:text-[#64748b] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#6CA4F8]"
+            placeholder="Paste an email chain, WhatsApp export, or Slack note from a client — or drag & drop .pdf, .docx, .txt, or images (.png, .jpg, .webp) here..."
+            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#e2e6ec] placeholder:text-[#636d7e] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf]"
           />
 
           {/* Attached file chips */}
           {files.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {files.map((f, idx) => (
-                <span
-                  key={`${f.name}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#363c4d] bg-[#181b23] px-2.5 py-1 text-[11px] text-[#F1F5F9]"
-                >
-                  <FileText className="h-3 w-3 text-[#6CA4F8]" strokeWidth={1.75} />
-                  <span className="max-w-[200px] truncate">{f.name}</span>
-                  <span className="text-[#64748b]">
-                    ({Math.max(1, Math.round(f.size / 1024))} KB)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onChangeFiles(files.filter((_, i) => i !== idx))}
-                    aria-label={`Remove ${f.name}`}
-                    className="rounded-full p-0.5 text-[#94A3B8] hover:text-[#F28B82]"
+              {files.map((f, idx) => {
+                const ocrState = fileOcrStates[getFileKey(f)];
+                const isImg = isImageFile(f.name);
+                const isError = ocrState?.status === 'error';
+                const isProcessing = ocrState?.status === 'processing';
+                const isOcrDone = ocrState?.status === 'done' && ocrState.usedOcr;
+
+                return (
+                  <span
+                    key={`${getFileKey(f)}-${idx}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border bg-[#1a1d25] px-2.5 py-1 text-[11px] text-[#e2e6ec]"
+                    style={{
+                      borderColor: isError ? 'var(--accent-danger)' : '#363c4d',
+                    }}
                   >
-                    <X className="h-3 w-3" strokeWidth={1.75} />
-                  </button>
-                </span>
-              ))}
+                    {isProcessing ? (
+                      <Loader2 className="h-3 w-3 animate-spin text-[#7a97bf]" strokeWidth={1.75} />
+                    ) : isImg ? (
+                      <ImageIcon className="h-3 w-3 text-[#7a97bf]" strokeWidth={1.75} />
+                    ) : (
+                      <FileText className="h-3 w-3 text-[#7a97bf]" strokeWidth={1.75} />
+                    )}
+                    <span className="max-w-[200px] truncate">{f.name}</span>
+                    <span className="text-[#636d7e]">
+                      ({Math.max(1, Math.round(f.size / 1024))} KB)
+                    </span>
+                    {isProcessing && (
+                      <span className="font-mono text-[10px] text-[#7a97bf] tabular-nums">
+                        {ocrState.stageLabel ?? 'OCR'}
+                        {ocrState.progress > 0 ? ` ${ocrState.progress}%` : ''}
+                      </span>
+                    )}
+                    {isOcrDone && (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-medium leading-none"
+                        style={{
+                          backgroundColor: 'var(--tint-info)',
+                          color: 'var(--accent-info)',
+                        }}
+                      >
+                        OCR
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onChangeFiles(files.filter((_, i) => i !== idx))}
+                      aria-label={`Remove ${f.name}`}
+                      className="rounded-full p-0.5 text-[#8b95a5] hover:text-[#c47a78]"
+                    >
+                      <X className="h-3 w-3" strokeWidth={1.75} />
+                    </button>
+                  </span>
+                );
+              })}
             </div>
           )}
         </div>
 
         {/* Footer toolbar */}
-        <div className="flex flex-col gap-3 border-t border-[#242834] bg-[#181b23]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-t border-[#242834] bg-[#1a1d25]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-semibold text-[#F1F5F9] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8] focus-visible:outline-offset-2"
+              className="inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-semibold text-[#e2e6ec] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf] focus-visible:outline-offset-2"
               style={{
-                borderColor: 'rgba(108, 164, 248, 0.5)',
+                borderColor: 'rgba(122, 151, 191, 0.5)',
                 backgroundColor: 'var(--tint-info)',
               }}
             >
-              <Upload className="h-3.5 w-3.5 text-[#6CA4F8]" strokeWidth={2} aria-hidden="true" />
+              <Upload className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={2} aria-hidden="true" />
               <span>
                 {files.length > 0 ? `Upload documents (${files.length}/${MAX_FILES})` : 'Upload documents'}
               </span>
-              <span className="hidden rounded-full bg-[#0b0c10]/60 px-2 py-0.5 font-mono text-[10px] font-medium text-[#94A3B8] md:inline">
-                .pdf · .docx · .txt
+              <span className="hidden rounded-full bg-[#0e1015]/60 px-2 py-0.5 font-mono text-[10px] font-medium text-[#8b95a5] md:inline">
+                .pdf · .docx · .txt · images
               </span>
             </button>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.txt"
+              accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"
               multiple
-              aria-label="Upload PDF, DOCX, or TXT files"
+              aria-label="Upload PDF, DOCX, TXT, or image files"
               className="sr-only"
               onChange={(e) => {
                 addFiles(e.target.files);
@@ -373,7 +436,7 @@ export function InputPane({
                 className="inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-[11px] font-medium tabular-nums"
                 style={{
                   color: 'var(--accent-info)',
-                  borderColor: 'rgba(108, 164, 248, 0.4)',
+                  borderColor: 'rgba(122, 151, 191, 0.4)',
                   backgroundColor: 'var(--tint-info)',
                 }}
               >
@@ -382,7 +445,7 @@ export function InputPane({
             )}
 
             {slowLoading && isLoading && (
-              <span className="text-[11px] text-[#F5C85B]">
+              <span className="text-[11px] text-[#c9ab6b]">
                 Server is waking up (15–45s on first request)…
               </span>
             )}
@@ -391,13 +454,18 @@ export function InputPane({
           <button
             type="button"
             onClick={onAnalyze}
-            disabled={isLoading || isEmpty || overLimit}
+            disabled={isLoading || isOcrRunning || ocrErrors.length > 0 || isEmpty || overLimit}
             className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
           >
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
                 Analyzing...
+              </>
+            ) : isOcrRunning ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                Reading files...
               </>
             ) : (
               <>
@@ -410,7 +478,7 @@ export function InputPane({
       </div>
 
       {/* Subtle footer note */}
-      <p className="mt-3 text-center text-[11px] text-[#64748b]">
+      <p className="mt-3 text-center text-[11px] text-[#636d7e]">
         Zero database storage · Skip passwords or sensitive API keys · Local history is opt-in
       </p>
     </section>

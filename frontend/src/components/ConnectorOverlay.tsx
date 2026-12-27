@@ -15,7 +15,7 @@ interface ConnectorOverlayProps {
 }
 
 /**
- * Renders the @a_dark 1.5px dashed SVG cubic Bézier curve in #6CA4F8
+ * Renders the @a_dark 1.5px dashed SVG cubic Bézier curve in #7a97bf
  * anchored by 5px solid circular endpoints between the active quote
  * in the left pane and the clicked card in the right pane.
  */
@@ -80,12 +80,12 @@ export function ConnectorOverlay({
       <path
         d={curve.d}
         fill="none"
-        stroke="#6CA4F8"
+        stroke="#7a97bf"
         strokeWidth="1.5"
         strokeDasharray="4 4"
       />
-      <circle cx={curve.x1} cy={curve.y1} r="2.5" fill="#6CA4F8" />
-      <circle cx={curve.x2} cy={curve.y2} r="2.5" fill="#6CA4F8" />
+      <circle cx={curve.x1} cy={curve.y1} r="2.5" fill="#7a97bf" />
+      <circle cx={curve.x2} cy={curve.y2} r="2.5" fill="#7a97bf" />
     </svg>
   );
 }

@@ -222,7 +222,7 @@ export function QuoteHighlighter({
         return (
           <span
             key={`${seg.start}-${seg.end}`}
-            className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[#3E4452] bg-[#0B0C10] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
+            className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[#3E4452] bg-[#0e1015] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
             style={{ color: 'var(--accent-success)' }}
             title="Masked locally by BriefReady"
           >
@@ -266,11 +266,11 @@ export function QuoteHighlighter({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+          <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
             Client Request
           </h2>
           {hasMultipleSegments && (
-            <span className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+            <span className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2 py-0.5 font-mono text-[10px] text-[#8b95a5]">
               {sourceGroups.length} segments
             </span>
           )}
@@ -279,7 +279,7 @@ export function QuoteHighlighter({
             onClick={onCopyOriginal}
             title="Copy message text"
             aria-label="Copy original client request"
-            className="rounded p-1 text-[#94A3B8] hover:bg-[#1B1E26] hover:text-[#F1F5F9]"
+            className="rounded p-1 text-[#8b95a5] hover:bg-[#1B1E26] hover:text-[#e2e6ec]"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -298,7 +298,7 @@ export function QuoteHighlighter({
               }
             }}
             aria-label="Switch sample client message"
-            className="h-[28px] cursor-pointer rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 text-[11px] font-medium text-[#94A3B8] focus:border-[#6CA4F8] focus:outline-none"
+            className="h-[28px] cursor-pointer rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 text-[11px] font-medium text-[#8b95a5] focus:border-[#7a97bf] focus:outline-none"
           >
             <option value="" disabled>
               Load sample…
@@ -329,7 +329,7 @@ export function QuoteHighlighter({
 
       <div className={`${mobileOpen ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:flex`}>
         {/* Legend + Linked quote pill + Edit */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#181b23]/70 px-4 py-2 text-[11px] font-medium text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/70 px-4 py-2 text-[11px] font-medium text-[#8b95a5]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-success)' }} />
@@ -347,7 +347,7 @@ export function QuoteHighlighter({
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium"
                 style={{
-                  borderColor: 'rgba(108, 164, 248, 0.4)',
+                  borderColor: 'rgba(122, 151, 191, 0.4)',
                   backgroundColor: 'var(--tint-info)',
                   color: 'var(--accent-info)',
                 }}
@@ -357,7 +357,7 @@ export function QuoteHighlighter({
                 <button
                   type="button"
                   onClick={onClearActive}
-                  className="ml-0.5 font-semibold underline hover:text-[#F1F5F9]"
+                  className="ml-0.5 font-semibold underline hover:text-[#e2e6ec]"
                 >
                   Clear
                 </button>
@@ -367,7 +367,7 @@ export function QuoteHighlighter({
           <button
             type="button"
             onClick={onEditOriginal}
-            className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] hover:text-[#F1F5F9]"
+            className="inline-flex items-center gap-1 text-[11px] text-[#8b95a5] hover:text-[#e2e6ec]"
           >
             <Edit3 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
             Edit
@@ -380,7 +380,7 @@ export function QuoteHighlighter({
             <div
               className="mb-3 flex items-center gap-2 rounded-[8px] border border-[#242834] px-3 py-1.5 text-[11px]"
               style={{
-                backgroundColor: 'rgba(110, 231, 160, 0.06)',
+                backgroundColor: 'rgba(111, 168, 137, 0.06)',
                 color: 'var(--accent-success)',
               }}
             >
@@ -422,7 +422,7 @@ export function QuoteHighlighter({
                     className="rounded-[10px] border border-[#2A2E39] bg-[#1B1E26] p-3.5"
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2E39] pb-1.5 text-[11px]">
-                      <span className="font-semibold text-[#6CA4F8]">
+                      <span className="font-semibold text-[#7a97bf]">
                         {group.source_label}
                       </span>
                       {group.timestamp_optional && (
@@ -431,7 +431,7 @@ export function QuoteHighlighter({
                         </span>
                       )}
                     </div>
-                    <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#F1F5F9]">
+                    <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#e2e6ec]">
                       {renderSpans(groupSegs)}
                     </p>
                   </div>
@@ -440,7 +440,7 @@ export function QuoteHighlighter({
             </div>
           ) : (
             <div className="rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4">
-              <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#F1F5F9]">
+              <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#e2e6ec]">
                 {renderSpans(segments)}
               </p>
             </div>

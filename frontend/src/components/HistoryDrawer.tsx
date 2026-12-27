@@ -49,14 +49,14 @@ export function HistoryDrawer({
     <div
       role="dialog"
       aria-label="Local session history"
-      className="animate-fade-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[#363c4d] bg-[#12141a] shadow-2xl sm:top-[42px]"
+      className="animate-fade-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[#363c4d] bg-[#14171e] shadow-2xl sm:top-[42px]"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[#242834] px-4 py-3">
         <div className="flex items-center gap-2">
-          <History className="h-4 w-4 text-[#6CA4F8]" strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="text-xs font-semibold text-[#F1F5F9]">Local History</h2>
-          <span className="rounded-full bg-[#181b23] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+          <History className="h-4 w-4 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
+          <h2 className="text-xs font-semibold text-[#e2e6ec]">Local History</h2>
+          <span className="rounded-full bg-[#1a1d25] px-1.5 py-0.5 font-mono text-[10px] text-[#8b95a5]">
             Browser only
           </span>
         </div>
@@ -64,7 +64,7 @@ export function HistoryDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close local history"
-          className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#1e222c] hover:text-[#F1F5F9]"
+          className="rounded-lg p-1 text-[#8b95a5] hover:bg-[#1e222c] hover:text-[#e2e6ec]"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -76,10 +76,10 @@ export function HistoryDrawer({
         <div className="card space-y-2.5 p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-[#F1F5F9]">
+              <p className="text-xs font-semibold text-[#e2e6ec]">
                 Auto-save drafts locally
               </p>
-              <p className="text-[11px] text-[#94A3B8]">
+              <p className="text-[11px] text-[#8b95a5]">
                 Stored in browser localStorage — never sent to a database.
               </p>
             </div>
@@ -89,13 +89,13 @@ export function HistoryDrawer({
               aria-checked={localHistoryEnabled}
               aria-label="Save Drafts Locally in This Browser"
               onClick={() => onToggleLocalHistory(!localHistoryEnabled)}
-              className="relative flex h-[22px] w-[40px] shrink-0 items-center rounded-full border border-[#363c4d] bg-[#0b0c10] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6CA4F8]"
+              className="relative flex h-[22px] w-[40px] shrink-0 items-center rounded-full border border-[#363c4d] bg-[#0e1015] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
             >
               <span
                 className="h-[16px] w-[16px] rounded-full transition-transform"
                 style={{
                   transform: localHistoryEnabled ? 'translateX(18px)' : 'translateX(0px)',
-                  backgroundColor: localHistoryEnabled ? '#6EE7A0' : '#64748b',
+                  backgroundColor: localHistoryEnabled ? '#6fa889' : '#636d7e',
                 }}
               />
             </button>
@@ -108,7 +108,7 @@ export function HistoryDrawer({
                 setCompareIds([]);
                 onClearAll();
               }}
-              className="btn-secondary h-[24px] px-2.5 text-[10px] hover:border-[#F28B82] hover:text-[#F28B82]"
+              className="btn-secondary h-[24px] px-2.5 text-[10px] hover:border-[#c47a78] hover:text-[#c47a78]"
             >
               <Trash2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
               Clear All
@@ -119,14 +119,14 @@ export function HistoryDrawer({
         {/* Save snapshot */}
         {canSaveSnapshot && (
           <div className="card space-y-2 p-3">
-            <h3 className="text-[11px] font-semibold text-[#F1F5F9]">Save Snapshot</h3>
+            <h3 className="text-[11px] font-semibold text-[#e2e6ec]">Save Snapshot</h3>
             <div className="flex flex-wrap gap-1">
               {SUGGESTED_NAMES.map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => setSnapName(n)}
-                  className="rounded-full border border-[#363c4d] bg-[#0d0f14] px-2 py-0.5 text-[10px] text-[#94A3B8] transition hover:text-[#F1F5F9]"
+                  className="rounded-full border border-[#363c4d] bg-[#0d0f14] px-2 py-0.5 text-[10px] text-[#8b95a5] transition hover:text-[#e2e6ec]"
                 >
                   {n}
                 </button>
@@ -144,7 +144,7 @@ export function HistoryDrawer({
                 value={snapName}
                 onChange={(e) => setSnapName(e.target.value)}
                 placeholder="Snapshot name…"
-                className="min-w-0 flex-1 rounded-full border border-[#242834] bg-[#0d0f14] px-3 py-1 text-xs text-[#F1F5F9] placeholder:text-[#64748b] focus:border-[#6CA4F8] focus:outline-none"
+                className="min-w-0 flex-1 rounded-full border border-[#242834] bg-[#0d0f14] px-3 py-1 text-xs text-[#e2e6ec] placeholder:text-[#636d7e] focus:border-[#7a97bf] focus:outline-none"
               />
               <button type="submit" className="btn-primary h-[30px] px-3 text-xs">
                 <Save className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
@@ -157,16 +157,16 @@ export function HistoryDrawer({
         {/* Snapshots list */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#636d7e]">
               Saved Snapshots ({snapshots.length})
             </h3>
             {snapshots.length >= 2 && (
-              <span className="text-[10px] text-[#94A3B8]">Check 2 to compare</span>
+              <span className="text-[10px] text-[#8b95a5]">Check 2 to compare</span>
             )}
           </div>
 
           {snapshots.length === 0 ? (
-            <p className="rounded-[10px] border border-dashed border-[#242834] p-3.5 text-center text-[11px] text-[#64748b]">
+            <p className="rounded-[10px] border border-dashed border-[#242834] p-3.5 text-center text-[11px] text-[#636d7e]">
               No saved snapshots yet. Enable auto-save or save a snapshot to track revisions.
             </p>
           ) : (
@@ -184,11 +184,11 @@ export function HistoryDrawer({
                         checked={checked}
                         onChange={() => toggleCompare(snap.id)}
                         aria-label={`Select ${snap.name} for comparison`}
-                        className="h-3.5 w-3.5 shrink-0 rounded border-[#363c4d] bg-[#0b0c10] accent-[#6CA4F8]"
+                        className="h-3.5 w-3.5 shrink-0 rounded border-[#363c4d] bg-[#0e1015] accent-[#7a97bf]"
                       />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-[#F1F5F9]">{snap.name}</p>
-                        <p className="truncate text-[10px] text-[#64748b]">
+                        <p className="truncate font-semibold text-[#e2e6ec]">{snap.name}</p>
+                        <p className="truncate text-[10px] text-[#636d7e]">
                           {new Date(snap.createdAt).toLocaleString()}
                           {snap.workspace.scopeLock.locked ? ' · Locked' : ''}
                         </p>
@@ -213,7 +213,7 @@ export function HistoryDrawer({
                           onDeleteSnapshot(snap.id);
                         }}
                         aria-label={`Delete ${snap.name}`}
-                        className="rounded p-1 text-[#64748b] hover:text-[#F28B82]"
+                        className="rounded p-1 text-[#636d7e] hover:text-[#c47a78]"
                       >
                         <Trash2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                       </button>
@@ -228,13 +228,13 @@ export function HistoryDrawer({
         {/* Revision Diff */}
         {snapA && snapB && (
           <div className="space-y-2 border-t border-[#242834] pt-3">
-            <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#F1F5F9]">
-              <GitCompare className="h-3.5 w-3.5 text-[#6CA4F8]" strokeWidth={1.75} aria-hidden="true" />
+            <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#e2e6ec]">
+              <GitCompare className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
               Diff: {snapA.name} vs. {snapB.name}
             </h3>
             <div className="overflow-x-auto rounded-[8px] border border-[#242834]">
               <table className="w-full text-left text-[10px]">
-                <thead className="bg-[#0d0f14] text-[#64748b]">
+                <thead className="bg-[#0d0f14] text-[#636d7e]">
                   <tr>
                     <th className="p-1.5">Field</th>
                     <th className="p-1.5">{snapA.name}</th>
@@ -249,17 +249,17 @@ export function HistoryDrawer({
                       <tr
                         key={fa.key}
                         style={{
-                          backgroundColor: changed ? 'rgba(108, 164, 248, 0.08)' : undefined,
+                          backgroundColor: changed ? 'rgba(122, 151, 191, 0.08)' : undefined,
                         }}
                       >
-                        <td className="p-1.5 font-semibold text-[#F1F5F9]">{fa.label}</td>
-                        <td className="p-1.5 text-[#94A3B8]">
+                        <td className="p-1.5 font-semibold text-[#e2e6ec]">{fa.label}</td>
+                        <td className="p-1.5 text-[#8b95a5]">
                           {fa.value}
-                          <span className="block text-[9px] text-[#64748b]">[{fa.authorship}]</span>
+                          <span className="block text-[9px] text-[#636d7e]">[{fa.authorship}]</span>
                         </td>
-                        <td className="p-1.5 text-[#F1F5F9]">
+                        <td className="p-1.5 text-[#e2e6ec]">
                           {fb?.value ?? '—'}
-                          <span className="block text-[9px] text-[#64748b]">
+                          <span className="block text-[9px] text-[#636d7e]">
                             [{fb?.authorship ?? '—'}]
                           </span>
                         </td>

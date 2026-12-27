@@ -110,14 +110,14 @@ export function AuditSummaryBar({
       {/* Left: Project title + Audit telemetry */}
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="truncate text-sm font-semibold tracking-tight text-[#F1F5F9] sm:text-base">
+          <h1 className="truncate text-sm font-semibold tracking-tight text-[#e2e6ec] sm:text-base">
             {cleanTitle}
           </h1>
           {scopeLock.locked && (
             <span
               className="inline-flex h-[20px] items-center gap-1 rounded-full border px-2 text-[10px] font-semibold"
               style={{
-                borderColor: 'rgba(110, 231, 160, 0.4)',
+                borderColor: 'rgba(111, 168, 137, 0.4)',
                 backgroundColor: 'var(--tint-success)',
                 color: 'var(--accent-success)',
               }}
@@ -128,7 +128,7 @@ export function AuditSummaryBar({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#94A3B8]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#8b95a5]">
           {/* Brief readiness multi-segment bar (verified + TBC + risks) */}
           <span
             className="inline-flex items-center gap-1.5 font-mono tabular-nums"
@@ -140,7 +140,7 @@ export function AuditSummaryBar({
               style={{ color: statusColor }}
               aria-hidden="true"
             />
-            <strong className="font-semibold text-[#F1F5F9]">
+            <strong className="font-semibold text-[#e2e6ec]">
               {summary.verified_quotes_count}
             </strong>
             <span>verified</span>
@@ -224,7 +224,7 @@ export function AuditSummaryBar({
 
           <span className="text-[#2a2f3d]" aria-hidden="true">•</span>
 
-          <span className="font-mono tabular-nums text-[#64748b]">
+          <span className="font-mono tabular-nums text-[#636d7e]">
             {summary.input_char_count.toLocaleString()} chars
           </span>
         </div>
@@ -291,7 +291,7 @@ export function AuditSummaryBar({
 
           {showExportMenu && (
             <div
-              className="animate-fade-in absolute right-0 top-[42px] z-30 w-56 rounded-[12px] border border-[#363c4d] bg-[#12141a] p-1.5 shadow-2xl"
+              className="animate-fade-in absolute right-0 top-[42px] z-30 w-56 rounded-[12px] border border-[#363c4d] bg-[#14171e] p-1.5 shadow-2xl"
               role="menu"
             >
               <button
@@ -301,9 +301,9 @@ export function AuditSummaryBar({
                   setShowExportMenu(false);
                   onExportPdf();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#F1F5F9] transition hover:bg-[#1e222c]"
+                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:bg-[#1e222c]"
               >
-                <FileDown className="h-3.5 w-3.5 text-[#6EE7A0]" strokeWidth={1.75} aria-hidden="true" />
+                <FileDown className="h-3.5 w-3.5 text-[#6fa889]" strokeWidth={1.75} aria-hidden="true" />
                 Download PDF Brief
               </button>
               <button
@@ -313,9 +313,9 @@ export function AuditSummaryBar({
                   setShowExportMenu(false);
                   onExportMarkdown();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#F1F5F9] transition hover:bg-[#1e222c]"
+                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:bg-[#1e222c]"
               >
-                <FileText className="h-3.5 w-3.5 text-[#6CA4F8]" strokeWidth={1.75} aria-hidden="true" />
+                <FileText className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
                 Download Markdown (.md)
               </button>
               <button
@@ -325,9 +325,9 @@ export function AuditSummaryBar({
                   setShowExportMenu(false);
                   onExportHtml();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#F1F5F9] transition hover:bg-[#1e222c]"
+                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:bg-[#1e222c]"
               >
-                <FileCode2 className="h-3.5 w-3.5 text-[#B58BF7]" strokeWidth={1.75} aria-hidden="true" />
+                <FileCode2 className="h-3.5 w-3.5 text-[#9988b8]" strokeWidth={1.75} aria-hidden="true" />
                 Download HTML (.html)
               </button>
               <div className="my-1 border-t border-[#242834]" />
@@ -338,7 +338,7 @@ export function AuditSummaryBar({
                   setShowExportMenu(false);
                   onCopyMarkdown();
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs text-[#94A3B8] transition hover:bg-[#1e222c] hover:text-[#F1F5F9]"
+                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs text-[#8b95a5] transition hover:bg-[#1e222c] hover:text-[#e2e6ec]"
               >
                 <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 Copy Markdown

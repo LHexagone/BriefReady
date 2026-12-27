@@ -73,10 +73,10 @@ export function ResolutionDrawer({
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
           Resolve Open Items
         </h2>
-        <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+        <span className="font-mono text-[11px] text-[#8b95a5] tabular-nums">
           {totalTracked > 0
             ? `${resolvedCount} of ${totalTracked} resolved`
             : 'All resolved'}
@@ -121,7 +121,7 @@ export function ResolutionDrawer({
                 {tbcFields.map((f) => (
                   <span
                     key={f.key}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1 text-[11px] text-[#94A3B8]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1 text-[11px] text-[#8b95a5]"
                   >
                     {f.label} (TBC)
                   </span>
@@ -135,7 +135,7 @@ export function ResolutionDrawer({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="client-reply-textarea"
-                className="text-xs font-semibold text-[#F1F5F9]"
+                className="text-xs font-semibold text-[#e2e6ec]"
               >
                 Paste Client Follow-Up Reply
               </label>
@@ -155,11 +155,11 @@ export function ResolutionDrawer({
               onChange={(e) => setReplyText(e.target.value)}
               rows={5}
               placeholder="Paste the client's follow-up email or WhatsApp reply here…"
-              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#F1F5F9] placeholder:text-[#64748b] focus:border-[#6CA4F8] focus:outline-none"
+              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#e2e6ec] placeholder:text-[#636d7e] focus:border-[#7a97bf] focus:outline-none"
             />
 
             {inlineAnsweredCount > 0 && (
-              <p className="text-[11px] text-[#6CA4F8]">
+              <p className="text-[11px] text-[#7a97bf]">
                 + {inlineAnsweredCount} inline question answer{inlineAnsweredCount === 1 ? '' : 's'} will also be verified.
               </p>
             )}
@@ -188,10 +188,10 @@ export function ResolutionDrawer({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F1F5F9]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
                     Verified Proposed Diff
                   </h3>
-                  <p className="text-[11px] text-[#94A3B8]">
+                  <p className="text-[11px] text-[#8b95a5]">
                     {pendingDiff.verified_quotes_count} quote{pendingDiff.verified_quotes_count === 1 ? '' : 's'} verified
                     {pendingDiff.filtered_claims_count > 0
                       ? ` · ${pendingDiff.filtered_claims_count} unverified claim${pendingDiff.filtered_claims_count === 1 ? '' : 's'} dropped`
@@ -220,7 +220,7 @@ export function ResolutionDrawer({
               </div>
 
               {!hasDiffItems && (
-                <p className="rounded-[10px] border border-dashed border-[#2A2E39] p-4 text-center text-xs text-[#94A3B8]">
+                <p className="rounded-[10px] border border-dashed border-[#2A2E39] p-4 text-center text-xs text-[#8b95a5]">
                   No new verified updates found in that reply. Try adding specific dates, scope decisions, budget, or ownership details.
                 </p>
               )}
@@ -233,7 +233,7 @@ export function ResolutionDrawer({
                   style={{ borderLeft: '3px solid var(--accent-success)' }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#F1F5F9]">
+                    <span className="text-xs font-semibold text-[#e2e6ec]">
                       Resolve Tension: {rt.title}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -253,8 +253,8 @@ export function ResolutionDrawer({
                       </button>
                     </div>
                   </div>
-                  <p className="text-xs text-[#94A3B8]">{rt.resolution_summary}</p>
-                  <blockquote className="rounded border-l-2 border-[#6EE7A0] bg-[#0B0C10] px-2.5 py-1.5 text-[11px] italic text-[#F1F5F9]">
+                  <p className="text-xs text-[#8b95a5]">{rt.resolution_summary}</p>
+                  <blockquote className="rounded border-l-2 border-[#6fa889] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                     &ldquo;{rt.verified_quote.quote}&rdquo;
                     {rt.verified_quote.source_label && (
                       <span className="ml-1.5 not-italic text-[#565D6D]">
@@ -273,7 +273,7 @@ export function ResolutionDrawer({
                   style={{ borderLeft: '3px solid var(--accent-info)' }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#F1F5F9]">
+                    <span className="text-xs font-semibold text-[#e2e6ec]">
                       Brief Field: {fu.field_label}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -294,21 +294,21 @@ export function ResolutionDrawer({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                    <div className="rounded-[6px] border border-[#2A2E39] bg-[#0B0C10] p-2">
+                    <div className="rounded-[6px] border border-[#2A2E39] bg-[#0e1015] p-2">
                       <span className="block text-[10px] uppercase text-[#565D6D]">Previous</span>
-                      <span className="text-[#94A3B8]">{fu.previous_value}</span>
+                      <span className="text-[#8b95a5]">{fu.previous_value}</span>
                     </div>
-                    <div className="rounded-[6px] border border-[#6CA4F8]/40 bg-[#0B0C10] p-2">
-                      <span className="block text-[10px] uppercase text-[#6CA4F8]">Proposed (Client-Stated)</span>
-                      <span className="text-[#F1F5F9]">{fu.proposed_value}</span>
+                    <div className="rounded-[6px] border border-[#7a97bf]/40 bg-[#0e1015] p-2">
+                      <span className="block text-[10px] uppercase text-[#7a97bf]">Proposed (Client-Stated)</span>
+                      <span className="text-[#e2e6ec]">{fu.proposed_value}</span>
                     </div>
                   </div>
                   {fu.has_builder_notes && (
-                    <p className="text-[11px] text-[#B58BF7]">
+                    <p className="text-[11px] text-[#9988b8]">
                       Existing Builder-Added notes on this field will be preserved.
                     </p>
                   )}
-                  <blockquote className="rounded border-l-2 border-[#6CA4F8] bg-[#0B0C10] px-2.5 py-1.5 text-[11px] italic text-[#F1F5F9]">
+                  <blockquote className="rounded border-l-2 border-[#7a97bf] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                     &ldquo;{fu.verified_quote.quote}&rdquo;
                     {fu.verified_quote.source_label && (
                       <span className="ml-1.5 not-italic text-[#565D6D]">
@@ -327,7 +327,7 @@ export function ResolutionDrawer({
                   style={{ borderLeft: '3px solid var(--accent-success)' }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#F1F5F9]">
+                    <span className="text-xs font-semibold text-[#e2e6ec]">
                       Confirm Deliverable: {pd.item}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -347,10 +347,10 @@ export function ResolutionDrawer({
                       </button>
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#94A3B8]">
-                    {pd.previous_status} → <strong className="text-[#6EE7A0]">{pd.new_status}</strong>
+                  <p className="text-[11px] text-[#8b95a5]">
+                    {pd.previous_status} → <strong className="text-[#6fa889]">{pd.new_status}</strong>
                   </p>
-                  <blockquote className="rounded border-l-2 border-[#6EE7A0] bg-[#0B0C10] px-2.5 py-1.5 text-[11px] italic text-[#F1F5F9]">
+                  <blockquote className="rounded border-l-2 border-[#6fa889] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                     &ldquo;{pd.verified_quote.quote}&rdquo;
                   </blockquote>
                 </div>

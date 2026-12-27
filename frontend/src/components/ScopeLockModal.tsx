@@ -54,10 +54,10 @@ export function ScopeLockModal({
               <AlertTriangle className="h-4 w-4" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-[#F1F5F9]">
+              <h2 className="text-sm font-semibold text-[#e2e6ec]">
                 Unresolved Items Remaining
               </h2>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[#8b95a5]">
                 {openItems.length} open item{openItems.length === 1 ? '' : 's'} remain before locking scope.
               </p>
             </div>
@@ -66,27 +66,27 @@ export function ScopeLockModal({
             type="button"
             onClick={onClose}
             aria-label="Close scope lock warning"
-            className="rounded p-1 text-[#94A3B8] hover:text-[#F1F5F9]"
+            className="rounded p-1 text-[#8b95a5] hover:text-[#e2e6ec]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-[10px] border border-[#2A2E39] bg-[#0B0C10] p-3 text-xs text-[#94A3B8]">
+        <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-[10px] border border-[#2A2E39] bg-[#0e1015] p-3 text-xs text-[#8b95a5]">
           {openItems.map((item, idx) => (
             <li key={`${item}-${idx}`} className="flex items-start gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5C85B]" />
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#c9ab6b]" />
               <span>{item}</span>
             </li>
           ))}
         </ul>
 
-        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#F1F5F9]">
+        <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#e2e6ec]">
           <input
             type="checkbox"
             checked={acknowledged}
             onChange={(e) => setAcknowledged(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-[#3E4452] bg-[#0B0C10] accent-[#6EE7A0]"
+            className="mt-0.5 h-4 w-4 rounded border-[#3E4452] bg-[#0e1015] accent-[#6fa889]"
           />
           <span>
             I acknowledge these remaining items as <strong>Open Assumptions</strong> and want to lock this brief for export.

@@ -25,6 +25,12 @@ export function slugifyTitle(title: string): string {
   return cleaned.endsWith('-brief') ? cleaned : `${cleaned}-brief`;
 }
 
+export function getExportFileBaseName(fields: EditableBriefField[]): string {
+  const titleField = fields.find((f) => f.key === 'project_title');
+  const slug = slugifyTitle(titleField?.value ?? '');
+  return slug.startsWith('briefready-') ? slug : `briefready-${slug}`;
+}
+
 export function buildProofTrail(
   data: AnalyzeResponse | null,
   fields: EditableBriefField[],
@@ -171,87 +177,219 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
   const titleField = fields.find((f) => f.key === 'project_title');
   const docTitle =
     titleField && titleField.value !== 'To be confirmed' ? titleField.value : 'Project Brief';
-  const badgeColor = scopeLock.locked ? '#047857' : '#b45309';
-  const badgeBg = scopeLock.locked ? '#ecfdf5' : '#fffbeb';
+
+  const statusTone = scopeLock.locked ? 'emerald' : 'amber';
   const statusText = scopeLock.locked
-    ? `Scope-Locked · ${scopeLock.lockedAt ?? ''}`
+    ? 'Scope-Locked'
     : 'Draft — Pending Scope Lock';
 
   const proof = buildProofTrail(data, fields, resolvedTensions);
   const openQuestions = questions.filter((q) => q.selected);
+  const resolvedList = Object.values(resolvedTensions);
+  const confirmedDeliverables = deliverables.filter((d) => d.status === 'Confirmed').length;
 
-  const fieldsHtml = fields
-    .map((f) => {
-      const tagBg =
-        f.authorship === 'Client-Stated'
-          ? '#ecfdf5'
-          : f.authorship === 'Builder-Added'
-            ? '#f5f3ff'
-            : '#f1f5f9';
-      const tagColor =
-        f.authorship === 'Client-Stated'
-          ? '#047857'
-          : f.authorship === 'Builder-Added'
-            ? '#6d28d9'
-            : '#475569';
-      const quotesHtml = f.supporting_quotes
-        .map(
-          (q) =>
-            `<blockquote>&ldquo;${escapeHtml(q.quote)}&rdquo;${
-              q.source_label ? ` <span class="src">— ${escapeHtml(q.source_label)}</span>` : ''
-            }</blockquote>`,
-        )
-        .join('');
-      const noteHtml = f.builder_notes.trim()
-        ? `<p class="note"><strong>Builder Note:</strong> ${escapeHtml(f.builder_notes.trim())}</p>`
-        : '';
-      return `
-        <div class="field">
-          <div class="field-head">
-            <span class="field-label">${escapeHtml(f.label)}</span>
-            <span class="pill" style="background:${tagBg};color:${tagColor};">${escapeHtml(f.authorship)}</span>
+  let sectionCounter = 0;
+  const nextSectionNum = () => String(++sectionCounter).padStart(2, '0');
+
+  const sectionHeader = (title: string, meta?: string) => `
+    <div class="section-head">
+      <div class="section-title-group">
+        <span class="section-num">${nextSectionNum()}</span>
+        <h2>${escapeHtml(title)}</h2>
+      </div>
+      ${meta ? `<span class="section-meta">${escapeHtml(meta)}</span>` : ''}
+    </div>
+  `;
+
+  const authorshipClass = (authorship: EditableBriefField['authorship']) => {
+    if (authorship === 'Client-Stated') return 'emerald';
+    if (authorship === 'Builder-Added') return 'violet';
+    return 'slate';
+  };
+
+  const riskClass = (risk: EditableQuestion['risk_type']) => {
+    if (risk === 'Timeline') return 'rose';
+    if (risk === 'Ownership') return 'violet';
+    return 'sky';
+  };
+
+  const fieldsHtml =
+    fields.length === 0
+      ? '<p class="empty-note">No brief fields recorded.</p>'
+      : `<div class="fields-grid">${fields
+          .map((f) => {
+            const tone = authorshipClass(f.authorship);
+            const isTbc = f.value.trim().toLowerCase() === 'to be confirmed';
+            const quotesHtml = f.supporting_quotes
+              .map(
+                (q) => `
+                  <blockquote class="quote-block">
+                    <p>&ldquo;${escapeHtml(q.quote)}&rdquo;</p>
+                    ${
+                      q.source_label
+                        ? `<cite class="quote-src">${escapeHtml(q.source_label)}</cite>`
+                        : ''
+                    }
+                  </blockquote>
+                `,
+              )
+              .join('');
+            const noteHtml = f.builder_notes.trim()
+              ? `<div class="builder-note"><span class="note-label">Builder Note</span><span class="note-text">${escapeHtml(f.builder_notes.trim())}</span></div>`
+              : '';
+            return `
+              <article class="field-card accent-${tone}">
+                <div class="field-head">
+                  <span class="field-label">${escapeHtml(f.label)}</span>
+                  <span class="pill pill-${tone}"><span class="pill-dot"></span>${escapeHtml(f.authorship)}</span>
+                </div>
+                <p class="field-val${isTbc ? ' is-tbc' : ''}">${escapeHtml(f.value)}</p>
+                ${quotesHtml}
+                ${noteHtml}
+              </article>
+            `;
+          })
+          .join('')}</div>`;
+
+  const delivHtml =
+    deliverables.length === 0
+      ? '<p class="empty-note">No deliverables listed.</p>'
+      : `<div class="checklist">${deliverables
+          .map((d) => {
+            const isConfirmed = d.status === 'Confirmed';
+            const tag = d.is_builder_added ? 'Builder-Added' : d.status;
+            const tagTone = d.is_builder_added ? 'violet' : isConfirmed ? 'emerald' : 'slate';
+            const attrParts: string[] = [];
+            if (d.source_label) attrParts.push(d.source_label);
+            if (d.quote) attrParts.push(`“${d.quote}”`);
+            const attribution = attrParts.length
+              ? `<div class="check-meta">${escapeHtml(attrParts.join(' · '))}</div>`
+              : '';
+            return `
+              <div class="check-row">
+                <span class="check-box${isConfirmed ? ' is-checked' : ''}" aria-hidden="true">${
+                  isConfirmed
+                    ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2L5 8.7L9.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+                    : ''
+                }</span>
+                <div class="check-body">
+                  <div class="check-item">${escapeHtml(d.item)}</div>
+                  ${attribution}
+                </div>
+                <span class="pill pill-${tagTone}"><span class="pill-dot"></span>${escapeHtml(tag)}</span>
+              </div>
+            `;
+          })
+          .join('')}</div>`;
+
+  const resolvedSectionHtml =
+    resolvedList.length > 0
+      ? `<section class="doc-section">
+          ${sectionHeader('Resolved Conflicts & Decisions', `${resolvedList.length} resolved`)}
+          <div class="stack">
+            ${resolvedList
+              .map(
+                (rt) => `
+                  <article class="field-card accent-emerald">
+                    <div class="field-head">
+                      <span class="field-label">${escapeHtml(rt.title)}</span>
+                      <span class="pill pill-emerald"><span class="pill-dot"></span>Resolved</span>
+                    </div>
+                    <p class="field-val">${escapeHtml(rt.resolution_summary)}</p>
+                    ${
+                      rt.verified_quote?.quote
+                        ? `<blockquote class="quote-block">
+                            <p>&ldquo;${escapeHtml(rt.verified_quote.quote)}&rdquo;</p>
+                            ${
+                              rt.verified_quote.source_label
+                                ? `<cite class="quote-src">${escapeHtml(rt.verified_quote.source_label)}</cite>`
+                                : ''
+                            }
+                          </blockquote>`
+                        : ''
+                    }
+                  </article>
+                `,
+              )
+              .join('')}
           </div>
-          <p class="field-val">${escapeHtml(f.value)}</p>
-          ${quotesHtml}
-          ${noteHtml}
-        </div>
-      `;
-    })
-    .join('');
-
-  const delivHtml = deliverables
-    .map((d) => {
-      const tag = d.is_builder_added ? 'Builder-Added' : d.status;
-      return `<li><span class="chk">${d.status === 'Confirmed' ? '☑' : '☐'}</span> ${escapeHtml(d.item)} <span class="meta">(${escapeHtml(tag)})</span></li>`;
-    })
-    .join('');
-
-  const assumptionsHtml =
-    scopeLock.acknowledgedAssumptions.length > 0
-      ? `<section><h2>Open Assumptions</h2><ul>${scopeLock.acknowledgedAssumptions
-          .map((a) => `<li>${escapeHtml(a)}</li>`)
-          .join('')}</ul></section>`
+        </section>`
       : '';
 
-  const questionsHtml =
+  const assumptionsSectionHtml =
+    scopeLock.acknowledgedAssumptions.length > 0
+      ? `<section class="doc-section">
+          ${sectionHeader('Acknowledged Open Assumptions', `${scopeLock.acknowledgedAssumptions.length} items`)}
+          <div class="callout-amber">
+            <ul>
+              ${scopeLock.acknowledgedAssumptions
+                .map((a) => `<li>${escapeHtml(a)}</li>`)
+                .join('')}
+            </ul>
+          </div>
+        </section>`
+      : '';
+
+  const questionsSectionHtml =
     openQuestions.length > 0
-      ? `<section><h2>Open Questions</h2><ol>${openQuestions
-          .map(
-            (q) =>
-              `<li><strong>[${escapeHtml(q.priority)}]</strong> ${escapeHtml(q.question)}</li>`,
-          )
-          .join('')}</ol></section>`
+      ? `<section class="doc-section">
+          ${sectionHeader('Open Questions', `${openQuestions.length} selected`)}
+          <div class="stack">
+            ${openQuestions
+              .map((q, idx) => {
+                const pTone = q.priority === 'P0' ? 'rose' : 'slate';
+                const pLabel = q.priority === 'P0' ? 'P0 • Must-Answer' : 'P1 • Good-to-Know';
+                const rTone = riskClass(q.risk_type);
+                const answerHtml = q.inline_answer?.trim()
+                  ? `<div class="answer-note"><span class="note-label">Client Answer</span><span class="note-text">${escapeHtml(q.inline_answer.trim())}</span></div>`
+                  : '';
+                return `
+                  <article class="question-card">
+                    <div class="question-top">
+                      <span class="q-index">${String(idx + 1).padStart(2, '0')}</span>
+                      <div class="question-badges">
+                        <span class="pill pill-${pTone}">${escapeHtml(pLabel)}</span>
+                        <span class="pill pill-${rTone}">${escapeHtml(q.risk_type)} Risk</span>
+                      </div>
+                    </div>
+                    <p class="question-text">${escapeHtml(q.question)}</p>
+                    ${q.reason ? `<p class="question-reason">${escapeHtml(q.reason)}</p>` : ''}
+                    ${answerHtml}
+                  </article>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>`
       : '';
 
   const proofHtml =
     proof.length === 0
-      ? '<p class="meta">No verified source quotes recorded.</p>'
-      : `<table><thead><tr><th>Category</th><th>Verified Quote</th><th>Source</th></tr></thead><tbody>${proof
-          .map(
-            (e) =>
-              `<tr><td>${escapeHtml(e.category)}</td><td>&ldquo;${escapeHtml(e.quote)}&rdquo;</td><td>${escapeHtml(e.sourceLabel)}</td></tr>`,
-          )
-          .join('')}</tbody></table>`;
+      ? '<p class="empty-note">No verified source quotes recorded.</p>'
+      : `<div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 24%;">Category</th>
+                <th style="width: 54%;">Verified Quote</th>
+                <th style="width: 22%;">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${proof
+                .map(
+                  (e) => `
+                    <tr>
+                      <td><span class="cat-tag">${escapeHtml(e.category)}</span></td>
+                      <td class="quote-cell">&ldquo;${escapeHtml(e.quote)}&rdquo;</td>
+                      <td class="src-cell">${escapeHtml(e.sourceLabel)}</td>
+                    </tr>
+                  `,
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -260,53 +398,803 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>${escapeHtml(docTitle)} — BriefReady</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; line-height: 1.5; max-width: 820px; margin: 0 auto; padding: 32px 24px; background: #fff; }
-    header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 24px; gap: 16px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 24px; }
-    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin: 28px 0 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: ${badgeBg}; color: ${badgeColor}; border: 1px solid ${badgeColor}40; }
-    .field { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; break-inside: avoid; }
-    .field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .field-label { font-weight: 600; font-size: 13px; }
-    .pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
-    .field-val { margin: 6px 0 0; font-size: 14px; }
-    blockquote { margin: 8px 0 0; padding-left: 10px; border-left: 3px solid #cbd5e1; color: #475569; font-size: 12px; font-style: italic; }
-    .src { font-style: normal; color: #64748b; }
-    .note { margin: 8px 0 0; font-size: 12px; background: #f5f3ff; color: #4c1d95; padding: 6px 8px; border-radius: 6px; }
-    ul, ol { padding-left: 20px; font-size: 13px; }
-    li { margin-bottom: 6px; }
-    .chk { margin-right: 4px; }
-    .meta { color: #64748b; font-size: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
-    th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; vertical-align: top; }
-    th { background: #f8fafc; font-weight: 600; }
-    footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; text-align: center; }
-    @media print { body { padding: 0; } .field, tr { break-inside: avoid; } }
+    :root {
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --canvas: #f1f5f9;
+      --paper: #ffffff;
+      --surface-subtle: #f8fafc;
+      --surface-pill: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --ink: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--ink);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .toolbar {
+      max-width: 860px;
+      margin: 0 auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .toolbar-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--ink);
+    }
+
+    .print-btn {
+      appearance: none;
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: #ffffff;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 150ms ease;
+    }
+
+    .print-btn:hover { opacity: 0.9; }
+
+    .sheet {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+
+    .accent-bar {
+      height: 3px;
+      background: var(--ink);
+    }
+
+    .masthead {
+      background: var(--paper);
+      color: var(--ink);
+      padding: 28px 32px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .masthead-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--surface-pill);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+
+    .brand-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .status-emerald {
+      background: var(--ink);
+      color: #ffffff;
+      border: 1px solid var(--ink);
+    }
+
+    .status-amber {
+      background: var(--surface-pill);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+
+    .masthead-sub {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 28px;
+      margin-top: 20px;
+      padding: 14px 16px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .kpi {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .content {
+      padding: 28px 32px 24px;
+    }
+
+    .doc-section {
+      margin-bottom: 28px;
+    }
+
+    .doc-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1.5px solid var(--border);
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .section-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+    }
+
+    .section-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .fields-grid, .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .field-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      border-radius: 8px;
+      padding: 13px 16px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .accent-emerald, .accent-violet { border-left-color: var(--ink); }
+    .accent-slate { border-left-color: var(--border-strong); }
+
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .field-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .field-val {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      white-space: pre-wrap;
+      line-height: 1.55;
+    }
+
+    .field-val.is-tbc {
+      color: var(--ink-muted);
+      font-style: italic;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      white-space: nowrap;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-pill);
+      color: var(--ink-secondary);
+    }
+
+    .pill-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .pill-emerald,
+    .pill-violet,
+    .pill-amber,
+    .pill-sky,
+    .pill-slate {
+      background: var(--surface-pill);
+      color: var(--ink-secondary);
+      border-color: var(--border-strong);
+    }
+
+    .pill-rose {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    .quote-block {
+      margin: 9px 0 0;
+      padding: 7px 11px;
+      background: var(--surface-subtle);
+      border-left: 2.5px solid var(--border-strong);
+      border-radius: 0 6px 6px 0;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .quote-block p {
+      margin: 0;
+      font-style: italic;
+    }
+
+    .quote-src {
+      display: block;
+      margin-top: 3px;
+      font-style: normal;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+
+    .builder-note, .answer-note {
+      margin-top: 9px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.45;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      color: var(--ink-secondary);
+    }
+
+    .note-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .note-text {
+      color: inherit;
+    }
+
+    .checklist {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .check-row:last-child {
+      border-bottom: none;
+    }
+
+    .check-box {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+      flex-shrink: 0;
+      color: #ffffff;
+    }
+
+    .check-box.is-checked {
+      background: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .check-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .check-item {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .check-meta {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+
+    .callout-amber {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      border-radius: 8px;
+      padding: 12px 16px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .callout-amber ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .callout-amber li {
+      margin-bottom: 4px;
+    }
+
+    .callout-amber li:last-child {
+      margin-bottom: 0;
+    }
+
+    .question-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 15px;
+      background: var(--paper);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .question-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .q-index {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .question-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .question-text {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.45;
+    }
+
+    .question-reason {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    th {
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      line-height: 1.45;
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--surface-subtle);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .cat-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--slate-bg);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    .quote-cell {
+      color: var(--ink);
+      font-style: italic;
+    }
+
+    .src-cell {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .empty-note {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-style: italic;
+      background: var(--surface-subtle);
+      border: 1px dashed var(--border-strong);
+      border-radius: 8px;
+    }
+
+    footer {
+      padding: 14px 32px;
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .footer-brand {
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+      @top-left { content: none; }
+      @top-center { content: none; }
+      @top-right { content: none; }
+      @bottom-left { content: none; }
+      @bottom-center { content: none; }
+      @bottom-right { content: none; }
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .sheet {
+        max-width: none;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .masthead {
+        padding: 22px 24px 20px;
+      }
+
+      .content {
+        padding: 22px 0 12px;
+      }
+
+      footer {
+        padding: 12px 0 0;
+        background: transparent;
+      }
+
+      .table-wrap {
+        overflow: visible;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .masthead, .content, footer {
+        padding-left: 18px;
+        padding-right: 18px;
+      }
+      h1 { font-size: 21px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>${escapeHtml(docTitle)}</h1>
-      <p class="meta">Generated by BriefReady — 100% client-side export</p>
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <span class="toolbar-dot" aria-hidden="true"></span>
+      <span>BriefReady Client-Ready Export · 100% local</span>
     </div>
-    <span class="badge">${escapeHtml(statusText)}</span>
-  </header>
-  <section>
-    <h2>Structured Project Brief</h2>
-    ${fieldsHtml}
-  </section>
-  <section>
-    <h2>Deliverables Checklist</h2>
-    <ul style="list-style:none;padding-left:0;">${delivHtml}</ul>
-  </section>
-  ${assumptionsHtml}
-  ${questionsHtml}
-  <section>
-    <h2>Proof Trail Appendix</h2>
-    ${proofHtml}
-  </section>
-  <footer>BriefReady · Verified quotes linked to exact source wording · Zero server storage</footer>
+    <button type="button" class="print-btn" onclick="window.print()">
+      Print / Save as PDF
+    </button>
+  </div>
+
+  <main class="sheet">
+    <div class="accent-bar"></div>
+
+    <header class="masthead">
+      <div class="masthead-top">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="m9 15 2 2 4-4"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">BriefReady</span>
+            <span class="brand-eyebrow">Project Scope Brief</span>
+          </div>
+        </div>
+        <span class="status-badge status-${statusTone}">
+          <span class="status-dot" aria-hidden="true"></span>
+          ${escapeHtml(statusText)}
+        </span>
+      </div>
+
+      <h1>${escapeHtml(docTitle)}</h1>
+      <p class="masthead-sub">Structured scope brief with verified source-quote proof trail — generated client-side.</p>
+
+      <div class="kpi-strip">
+        <div class="kpi">
+          <span class="kpi-label">Deliverables</span>
+          <span class="kpi-val">${confirmedDeliverables} / ${deliverables.length} confirmed</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Verified Quotes</span>
+          <span class="kpi-val">${proof.length}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Open Questions</span>
+          <span class="kpi-val">${openQuestions.length}</span>
+        </div>
+        ${
+          resolvedList.length > 0
+            ? `<div class="kpi">
+                <span class="kpi-label">Resolved</span>
+                <span class="kpi-val">${resolvedList.length}</span>
+              </div>`
+            : ''
+        }
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="doc-section">
+        ${sectionHeader('Structured Project Brief', `${fields.length} fields`)}
+        ${fieldsHtml}
+      </section>
+
+      <section class="doc-section">
+        ${sectionHeader('Deliverables Checklist', `${confirmedDeliverables} of ${deliverables.length} confirmed`)}
+        ${delivHtml}
+      </section>
+
+      ${resolvedSectionHtml}
+      ${assumptionsSectionHtml}
+      ${questionsSectionHtml}
+
+      <section class="doc-section">
+        ${sectionHeader('Proof Trail Appendix', `${proof.length} verified`)}
+        ${proofHtml}
+      </section>
+    </div>
+
+    <footer>
+      <span><span class="footer-brand">BriefReady</span> · Verified quotes linked to exact source wording</span>
+      <span>Zero server storage</span>
+    </footer>
+  </main>
 </body>
 </html>`;
 }
@@ -324,6 +1212,7 @@ export function downloadTextFile(content: string, filename: string, mimeType: st
 }
 
 export function exportBriefPdf(input: ExportBundleInput): boolean {
+  const fileBaseName = getExportFileBaseName(input.fields);
   const html = formatClientReadyHtml(input);
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -344,14 +1233,27 @@ export function exportBriefPdf(input: ExportBundleInput): boolean {
   doc.open();
   doc.write(html);
   doc.close();
+  doc.title = fileBaseName;
 
   const win = iframe.contentWindow;
   window.setTimeout(() => {
+    const previousTitle = document.title;
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+    };
+
     try {
+      document.title = fileBaseName;
+      win.addEventListener?.('afterprint', restoreTitle, { once: true });
+      window.addEventListener?.('afterprint', restoreTitle, { once: true });
       win.focus();
       win.print();
     } finally {
       window.setTimeout(() => {
+        restoreTitle();
         if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
       }, 1500);
     }

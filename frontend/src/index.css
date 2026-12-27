@@ -6,29 +6,34 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Surface & Structural Color Tokens */
-  --bg-canvas: #0b0c10;
+  --bg-canvas: #0e1015;
   --bg-dot: #1f232d;
-  --bg-panel: #12141a;
-  --bg-card: #181b23;
+  --bg-panel: #14171e;
+  --bg-card: #1a1d25;
   --bg-card-hover: #1e222c;
   --bg-inset: #0d0f14;
   --border-subtle: #242834;
   --border-strong: #363c4d;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-primary: #e2e6ec;
+  --text-secondary: #8b95a5;
+  --text-muted: #636d7e;
 
   /* Semantic Accent Palette */
-  --accent-success: #6ee7a0;
-  --tint-success: rgba(110, 231, 160, 0.12);
-  --accent-warning: #f5c85b;
-  --tint-warning: rgba(245, 200, 91, 0.12);
-  --accent-danger: #f28b82;
-  --tint-danger: rgba(242, 139, 130, 0.12);
-  --accent-info: #6ca4f8;
-  --tint-info: rgba(108, 164, 248, 0.12);
-  --accent-ai: #b58bf7;
-  --tint-ai: rgba(181, 139, 247, 0.12);
+  --accent-success: #6fa889;
+  --tint-success: rgba(111, 168, 137, 0.09);
+  --border-success: rgba(111, 168, 137, 0.28);
+  --accent-warning: #c9ab6b;
+  --tint-warning: rgba(201, 171, 107, 0.09);
+  --border-warning: rgba(201, 171, 107, 0.28);
+  --accent-danger: #c47a78;
+  --tint-danger: rgba(196, 122, 120, 0.09);
+  --border-danger: rgba(196, 122, 120, 0.28);
+  --accent-info: #7a97bf;
+  --tint-info: rgba(122, 151, 191, 0.09);
+  --border-info: rgba(122, 151, 191, 0.28);
+  --accent-ai: #9988b8;
+  --tint-ai: rgba(153, 136, 184, 0.09);
+  --border-ai: rgba(153, 136, 184, 0.28);
 }
 
 @layer base {
@@ -89,7 +94,7 @@
     height: 36px;
     padding: 0 1rem;
     border-radius: 9999px;
-    background-color: var(--text-primary);
+    background-color: #d8dee8;
     color: var(--bg-canvas);
     font-weight: 600;
     font-size: 0.8125rem;
@@ -101,7 +106,7 @@
   }
 
   .btn-primary:hover:not(:disabled) {
-    background-color: #ffffff;
+    background-color: #e6ebf2;
     opacity: 0.96;
   }
 
@@ -192,10 +197,10 @@
 /* Entrance & Highlight Animations */
 @keyframes briefready-ring {
   0%, 100% {
-    outline-color: #6ca4f8;
+    outline-color: #7a97bf;
   }
   50% {
-    outline-color: rgba(108, 164, 248, 0.45);
+    outline-color: rgba(122, 151, 191, 0.4);
   }
 }
 

@@ -42,13 +42,21 @@ import {
   exportBriefPdf,
   formatClientReadyHtml,
   formatClientReadyMarkdown,
-  slugifyTitle,
+  getExportFileBaseName,
 } from './utils/exporters';
 import {
   formatBriefMarkdown,
   formatQuestionsChat,
   formatQuestionsEmail,
 } from './utils/formatters';
+import {
+  buildOcrTextFile,
+  getFileKey,
+  isImageFile,
+  isPdfFile,
+  processFileForOcr,
+  type FileOcrState,
+} from './utils/ocr';
 import { maskPII } from './utils/piiMasker';
 import {
   clearAllLocalHistory,
@@ -106,6 +114,7 @@ function toDraftBriefObject(fields: EditableBriefField[]): DraftBrief {
 export default function App() {
   const [rawText, setRawText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [fileOcrStates, setFileOcrStates] = useState<Record<string, FileOcrState>>({});
   const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
   const [mode, setMode] = useState<'input' | 'workspace'>('input');
   const [maskEnabled, setMaskEnabled] = useState(true);
@@ -143,7 +152,107 @@ export default function App() {
   const toastTimer = useRef<number | null>(null);
   const slowTimer = useRef<number | null>(null);
   const analyzeAbortRef = useRef<AbortController | null>(null);
+  const ocrControllersRef = useRef<Map<string, AbortController>>(new Map());
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const controllers = ocrControllersRef.current;
+    return () => {
+      for (const ctrl of controllers.values()) {
+        ctrl.abort();
+      }
+      controllers.clear();
+    };
+  }, []);
+
+  const handleFilesChange = useCallback((nextFiles: File[]) => {
+    setFiles(nextFiles);
+    const nextKeys = new Set(nextFiles.map((f) => getFileKey(f)));
+
+    // Abort and clean up removed files
+    for (const [key, ctrl] of ocrControllersRef.current.entries()) {
+      if (!nextKeys.has(key)) {
+        ctrl.abort();
+        ocrControllersRef.current.delete(key);
+      }
+    }
+
+    setFileOcrStates((prev) => {
+      const next: Record<string, FileOcrState> = {};
+      for (const key of nextKeys) {
+        if (prev[key]) next[key] = prev[key];
+      }
+      return next;
+    });
+
+    for (const file of nextFiles) {
+      const key = getFileKey(file);
+      if (!isImageFile(file.name) && !isPdfFile(file.name)) continue;
+      if (ocrControllersRef.current.has(key)) continue;
+
+      const controller = new AbortController();
+      ocrControllersRef.current.set(key, controller);
+
+      const initialLabel = isPdfFile(file.name) ? 'Checking PDF...' : 'Loading OCR...';
+      setFileOcrStates((prev) => {
+        if (prev[key]?.status === 'done' || prev[key]?.status === 'processing') return prev;
+        return {
+          ...prev,
+          [key]: { status: 'processing', progress: 0, stageLabel: initialLabel, usedOcr: false },
+        };
+      });
+
+      void processFileForOcr(file, {
+        signal: controller.signal,
+        onProgress: (progress, stageLabel) => {
+          if (controller.signal.aborted) return;
+          setFileOcrStates((prev) => ({
+            ...prev,
+            [key]: {
+              ...(prev[key] ?? { usedOcr: false }),
+              status: 'processing',
+              progress,
+              stageLabel,
+            },
+          }));
+        },
+      })
+        .then((ocrResult) => {
+          if (controller.signal.aborted) return;
+          setFileOcrStates((prev) => ({
+            ...prev,
+            [key]: {
+              status: 'done',
+              progress: 100,
+              usedOcr: ocrResult.usedOcr,
+              extractedText: ocrResult.text ?? undefined,
+              pageCount: ocrResult.pageCount,
+              truncatedPages: ocrResult.truncatedPages,
+            },
+          }));
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          const message =
+            err instanceof Error ? err.message : `Could not extract text from '${file.name}'.`;
+          setFileOcrStates((prev) => ({
+            ...prev,
+            [key]: {
+              status: 'error',
+              progress: 0,
+              usedOcr: false,
+              error: message,
+            },
+          }));
+        })
+        .finally(() => {
+          if (ocrControllersRef.current.get(key) === controller) {
+            ocrControllersRef.current.delete(key);
+          }
+        });
+    }
+  }, []);
 
   const showToast = useCallback((message: string, variant: 'success' | 'error' = 'success') => {
     setToast({ message, variant });
@@ -232,6 +341,24 @@ export default function App() {
 
   const runAnalysis = useCallback(
     async (textToAnalyze: string, filesToUpload: File[] = files) => {
+      if (filesToUpload.length > 0) {
+        const stillProcessing = filesToUpload.some(
+          (f) => fileOcrStates[getFileKey(f)]?.status === 'processing',
+        );
+        if (stillProcessing) return;
+
+        const failedState = filesToUpload
+          .map((f) => fileOcrStates[getFileKey(f)])
+          .find((s) => s?.status === 'error');
+        if (failedState) {
+          setError({
+            message: failedState.error ?? 'Remove the unreadable file before reviewing.',
+            retryable: false,
+          });
+          return;
+        }
+      }
+
       // Cancel any stale in-flight request
       if (analyzeAbortRef.current) {
         analyzeAbortRef.current.abort();
@@ -247,9 +374,20 @@ export default function App() {
 
       try {
         const payloadText = maskEnabled ? maskPII(textToAnalyze).maskedText : textToAnalyze;
+        const preparedFiles = filesToUpload.map((file) => {
+          const ocrState = fileOcrStates[getFileKey(file)];
+          if (ocrState?.usedOcr && ocrState.extractedText) {
+            const textForUpload = maskEnabled
+              ? maskPII(ocrState.extractedText).maskedText
+              : ocrState.extractedText;
+            return buildOcrTextFile(file.name, textForUpload);
+          }
+          return file;
+        });
+
         const data =
-          filesToUpload.length > 0
-            ? await analyzeUpload(filesToUpload, payloadText, maskEnabled, controller.signal)
+          preparedFiles.length > 0
+            ? await analyzeUpload(preparedFiles, payloadText, maskEnabled, controller.signal)
             : await analyzeMessage(payloadText, controller.signal);
 
         if (controller.signal.aborted) return;
@@ -295,7 +433,7 @@ export default function App() {
         }
       }
     },
-    [files, maskEnabled, showToast],
+    [files, fileOcrStates, maskEnabled, showToast],
   );
 
   const runResolve = useCallback(
@@ -463,7 +601,7 @@ export default function App() {
     const found = SAMPLE_MESSAGES.find((s) => s.id === sampleId);
     if (!found) return;
     setRawText(found.text);
-    setFiles([]);
+    handleFilesChange([]);
     setActiveSampleId(sampleId);
     void runAnalysis(found.text, []);
   };
@@ -599,39 +737,39 @@ export default function App() {
     [result, briefFields, deliverables, questions, resolvedTensions, scopeLock],
   );
 
-  const getSlug = () => {
-    const titleField = briefFields.find((f) => f.key === 'project_title');
-    return slugifyTitle(titleField?.value ?? '');
-  };
+  const getSlug = () => getExportFileBaseName(briefFields);
 
   const handleExportPdf = () => {
+    const fileBaseName = getSlug();
     const ok = exportBriefPdf(exportBundle);
     if (ok) {
       setHasExported(true);
-      showToast('Opening print-to-PDF view');
+      showToast(`Opening print-to-PDF view (${fileBaseName}.pdf)`);
     } else {
       showToast('Could not open print view', 'error');
     }
   };
 
   const handleExportMarkdown = () => {
+    const filename = `${getSlug()}.md`;
     downloadTextFile(
       formatClientReadyMarkdown(exportBundle),
-      `${getSlug()}.md`,
+      filename,
       'text/markdown;charset=utf-8',
     );
     setHasExported(true);
-    showToast('Downloaded Markdown brief with Proof Trail Appendix');
+    showToast(`Downloaded ${filename}`);
   };
 
   const handleExportHtml = () => {
+    const filename = `${getSlug()}.html`;
     downloadTextFile(
       formatClientReadyHtml(exportBundle),
-      `${getSlug()}.html`,
+      filename,
       'text/html;charset=utf-8',
     );
     setHasExported(true);
-    showToast('Downloaded HTML brief with Proof Trail Appendix');
+    showToast(`Downloaded ${filename}`);
   };
 
   const handleToggleLocalHistory = (enabled: boolean) => {
@@ -850,7 +988,8 @@ export default function App() {
               rawText={rawText}
               onChangeRaw={setRawText}
               files={files}
-              onChangeFiles={setFiles}
+              onChangeFiles={handleFilesChange}
+              fileOcrStates={fileOcrStates}
               activeSampleId={activeSampleId}
               onSelectSampleId={setActiveSampleId}
               maskEnabled={maskEnabled}
@@ -920,7 +1059,7 @@ export default function App() {
                     <div
                       role="tablist"
                       aria-label="Workspace sections"
-                      className="inline-flex min-w-max items-center gap-1 rounded-[10px] border border-[#242834] bg-[#12141a] p-1"
+                      className="inline-flex min-w-max items-center gap-1 rounded-[10px] border border-[#242834] bg-[#14171e] p-1"
                     >
                       {(
                         [
@@ -967,8 +1106,8 @@ export default function App() {
                             }}
                             className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-xs font-medium transition ${
                               active
-                                ? 'bg-[#1e222c] text-[#F1F5F9] shadow-sm'
-                                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
+                                ? 'bg-[#1e222c] text-[#e2e6ec] shadow-sm'
+                                : 'text-[#8b95a5] hover:text-[#e2e6ec]'
                             }`}
                           >
                             <span>{tab.label}</span>
@@ -978,7 +1117,7 @@ export default function App() {
                                 style={{
                                   backgroundColor: active
                                     ? 'var(--tint-info)'
-                                    : 'rgba(148, 163, 184, 0.1)',
+                                    : 'rgba(139, 149, 165, 0.1)',
                                   color: active ? 'var(--accent-info)' : 'var(--text-muted)',
                                 }}
                               >
