@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { EyeOff, FileCheck2, History, Info, RotateCcw } from 'lucide-react';
+import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
 import type { WorkspaceSnapshot } from '../types/brief';
 import { HistoryDrawer } from './HistoryDrawer';
 import { StepJourneyBar } from './StepJourneyBar';
@@ -8,6 +8,8 @@ interface HeaderProps {
   hasResult: boolean;
   isInputMode: boolean;
   maskEnabled: boolean;
+  theme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
   currentStep: 1 | 2 | 3 | 4;
   localHistoryEnabled: boolean;
   snapshots: WorkspaceSnapshot[];
@@ -27,6 +29,8 @@ export function Header({
   hasResult,
   isInputMode,
   maskEnabled,
+  theme = 'dark',
+  onToggleTheme,
   currentStep,
   localHistoryEnabled,
   snapshots,
@@ -196,6 +200,23 @@ export function Header({
                 onClearAll={onClearAllHistory}
               />
             </div>
+
+            {/* Theme toggle */}
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+                className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            )}
 
             {/* How it works icon button */}
             <button

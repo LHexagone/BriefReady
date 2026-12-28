@@ -23,6 +23,7 @@ from app.schemas import (
     ResolutionDiff,
     ResolvedTension,
     ResolveRequest,
+    ScopeCreepAlert,
     SourceSegment,
     VagueTerm,
     VerifiedQuote,
@@ -274,6 +275,7 @@ def verify_extraction(
     seg_list = segments or []
     verified_quotes_count = 0
     filtered_claims_count = 0
+    filtered_claims: list[FilteredClaim] = []
 
     # 1. Extracted Requirements
     verified_requirements: list[ExtractedRequirement] = []
@@ -298,6 +300,13 @@ def verify_extraction(
         span = find_quote_span(normalized_text, req.quote or "")
         if span is None:
             filtered_claims_count += 1
+            filtered_claims.append(
+                FilteredClaim(
+                    category="Requirement",
+                    claim=req.summary.strip(),
+                    reason="Supporting quote not found verbatim in source text.",
+                )
+            )
             continue
 
         start, end = span
@@ -326,6 +335,13 @@ def verify_extraction(
             span = find_quote_span(normalized_text, vt.term)
         if span is None:
             filtered_claims_count += 1
+            filtered_claims.append(
+                FilteredClaim(
+                    category="Vague Term",
+                    claim=vt.term.strip(),
+                    reason="Phrase not found verbatim in source text.",
+                )
+            )
             continue
 
         start, end = span
@@ -352,6 +368,13 @@ def verify_extraction(
         span_b = find_quote_span(normalized_text, t.quote_b)
         if span_a is None or span_b is None:
             filtered_claims_count += 1
+            filtered_claims.append(
+                FilteredClaim(
+                    category="Tension",
+                    claim=t.title.strip(),
+                    reason="One or both contradiction quotes were not found verbatim in source text.",
+                )
+            )
             continue
 
         sa, ea = span_a
@@ -509,6 +532,7 @@ def verify_extraction(
         client_questions=verified_questions,
         segments=seg_list,
         pii_redacted_server_side=pii_redacted_server_side,
+        filtered_claims=filtered_claims,
         deterministic_checks=run_deterministic_checks(normalized_text),
     )
 
@@ -626,6 +650,31 @@ def verify_resolution(
             )
         )
 
+    scope_creep_alerts: list[ScopeCreepAlert] = []
+    for idx, alert in enumerate(raw.scope_creep_alerts, start=1):
+        span = find_quote_span(reply_corpus, alert.quote)
+        if span is None:
+            filtered_claims_count += 1
+            continue
+        s, e = span
+        seg = _locate_segment(s, e, reply_segments)
+        verified_quotes_count += 1
+        scope_creep_alerts.append(
+            ScopeCreepAlert(
+                id=f"creep-{idx}",
+                summary=alert.summary.strip(),
+                impact_type=alert.impact_type,
+                verified_quote=VerifiedQuote(
+                    quote=reply_corpus[s:e],
+                    start_index=s,
+                    end_index=e,
+                    segment_id=seg.segment_id if seg else None,
+                    source_label=seg.source_label if seg else f"Client Reply #{req.reply_round}",
+                ),
+                recommended_action=alert.recommended_action.strip(),
+            )
+        )
+
     # Compute still_open_items if LLM didn't populate any
     still_open = [item.strip() for item in raw.still_open_items if item.strip()]
     if not still_open:
@@ -641,6 +690,7 @@ def verify_resolution(
         resolved_tensions=resolved_tensions,
         updated_brief_fields=updated_fields,
         promoted_deliverables=promoted_deliverables,
+        scope_creep_alerts=scope_creep_alerts,
         still_open_items=still_open,
         verified_quotes_count=verified_quotes_count,
         filtered_claims_count=filtered_claims_count,

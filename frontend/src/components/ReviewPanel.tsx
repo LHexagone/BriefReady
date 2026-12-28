@@ -20,16 +20,25 @@ interface ReviewPanelProps {
   data: AnalyzeResponse;
   activeCardId: string | null;
   resolvedTensions?: Record<string, ResolvedTension>;
+  clientView?: boolean;
   onHighlight: (spans: HighlightSpan[], cardId: string) => void;
+  onQuickResolveTension?: (tensionId: string, choice: 'a' | 'b') => void;
+  onAskClientTension?: (tensionId: string) => void;
+  onAddExclusion?: (clause: string) => void;
 }
 
 export function ReviewPanel({
   data,
   activeCardId,
   resolvedTensions = {},
+  clientView = false,
   onHighlight,
+  onQuickResolveTension,
+  onAskClientTension,
+  onAddExclusion,
 }: ReviewPanelProps) {
   const [showAllReqs, setShowAllReqs] = useState(false);
+  const [showQuarantine, setShowQuarantine] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'All' | RequirementStatus>('All');
 
   const filteredReqs =
@@ -72,6 +81,20 @@ export function ReviewPanel({
       </div>
 
       <div className="space-y-2.5 p-4">
+        {data.deterministic_checks && data.deterministic_checks.length > 0 && (
+          <div className="space-y-1.5 rounded-[10px] border border-[#c9ab6b]/35 bg-[#c9ab6b]/10 p-3">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#c9ab6b]">
+              Deterministic Checks (Pure Python)
+            </h3>
+            {data.deterministic_checks.map((chk) => (
+              <div key={chk.id} className="text-xs leading-snug text-[#e2e6ec]">
+                <span className="font-semibold">{chk.title}</span>{' '}
+                <span className="text-[var(--text-secondary)]">{chk.detail}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {hasTensions &&
           data.feasibility_tensions.map((t, index) => {
             const isSelected = activeCardId === t.id;
@@ -194,6 +217,51 @@ export function ReviewPanel({
                     )}
                   </button>
                 </div>
+
+                {!resolved && !clientView && (onQuickResolveTension || onAskClientTension || onAddExclusion) && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#242834] pt-2">
+                    {onQuickResolveTension && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onQuickResolveTension(t.id, 'a')}
+                          className="btn-secondary h-[24px] px-2 text-[10px]"
+                        >
+                          Use Quote A
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQuickResolveTension(t.id, 'b')}
+                          className="btn-secondary h-[24px] px-2 text-[10px]"
+                        >
+                          Use Quote B
+                        </button>
+                      </>
+                    )}
+                    {onAskClientTension && (
+                      <button
+                        type="button"
+                        onClick={() => onAskClientTension(t.id)}
+                        className="btn-ghost h-[24px] px-2 text-[10px]"
+                      >
+                        Ask Client
+                      </button>
+                    )}
+                    {onAddExclusion && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddExclusion(
+                            `Excluded until confirmed: ${t.title} (${t.quote_b})`,
+                          )
+                        }
+                        className="btn-ghost h-[24px] px-2 text-[10px] text-[#c9ab6b] hover:text-[#e2e6ec]"
+                      >
+                        + Out of Scope
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -244,6 +312,29 @@ export function ReviewPanel({
                       <span className="font-medium text-[#636d7e]">
                         {vt.risk_type} risk
                       </span>
+                      {!clientView && onAddExclusion && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAddExclusion(
+                              `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
+                            );
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation();
+                              onAddExclusion(
+                                `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
+                              );
+                            }
+                          }}
+                          className="rounded border border-[#363c4d] px-1.5 py-0.5 text-[10px] font-medium text-[#c9ab6b] hover:bg-[#1e222c]"
+                        >
+                          + Boundary Clause
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
@@ -256,6 +347,48 @@ export function ReviewPanel({
           <p className="text-xs text-[#8b95a5]">
             No internal timeline conflicts or vague buzzwords detected.
           </p>
+        )}
+
+        {!clientView && data.audit_summary.filtered_claims_count > 0 && (
+          <div className="border-t border-[#242834] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowQuarantine((v) => !v)}
+              className="flex w-full items-center justify-between rounded-[8px] border border-[#9988b8]/30 bg-[#9988b8]/10 px-3 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:border-[#9988b8]/55"
+            >
+              <span>
+                Needs Human Review · {data.audit_summary.filtered_claims_count} unverified claim
+                {data.audit_summary.filtered_claims_count === 1 ? '' : 's'} quarantined
+              </span>
+              {showQuarantine ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              )}
+            </button>
+            {showQuarantine && (
+              <div className="mt-2 space-y-1.5 rounded-[8px] border border-[#242834] bg-[#0e1015] p-3 text-xs">
+                {data.filtered_claims && data.filtered_claims.length > 0 ? (
+                  data.filtered_claims.map((fc, idx) => (
+                    <div
+                      key={`${fc.category}-${idx}`}
+                      className="rounded border border-[#242834] bg-[#14171e] px-2.5 py-1.5"
+                    >
+                      <span className="font-mono text-[10px] uppercase text-[#9988b8]">
+                        {fc.category}
+                      </span>
+                      <p className="font-medium text-[#e2e6ec]">{fc.claim}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{fc.reason}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Unverified AI claims were automatically dropped because they lacked a verbatim quote in the source text.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {showAllReqs && (

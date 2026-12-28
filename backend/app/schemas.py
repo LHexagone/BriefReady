@@ -270,10 +270,18 @@ class RawPromotedDeliverable(BaseModel):
     quote: str
 
 
+class RawScopeCreepAlert(BaseModel):
+    summary: str
+    impact_type: Literal["Scope", "Timeline", "Budget"] = "Scope"
+    quote: str
+    recommended_action: str = "Defer to Phase 2 or issue a Change Order."
+
+
 class RawResolutionResult(BaseModel):
     resolved_tensions: list[RawResolvedTension] = Field(default_factory=list)
     updated_brief_fields: list[RawBriefFieldUpdate] = Field(default_factory=list)
     promoted_deliverables: list[RawPromotedDeliverable] = Field(default_factory=list)
+    scope_creep_alerts: list[RawScopeCreepAlert] = Field(default_factory=list)
     still_open_items: list[str] = Field(default_factory=list)
 
 
@@ -302,10 +310,19 @@ class PromotedDeliverable(BaseModel):
     verified_quote: VerifiedQuote
 
 
+class ScopeCreepAlert(BaseModel):
+    id: str
+    summary: str
+    impact_type: Literal["Scope", "Timeline", "Budget"] = "Scope"
+    verified_quote: VerifiedQuote
+    recommended_action: str
+
+
 class ResolutionDiff(BaseModel):
     resolved_tensions: list[ResolvedTension] = Field(default_factory=list)
     updated_brief_fields: list[BriefFieldUpdate] = Field(default_factory=list)
     promoted_deliverables: list[PromotedDeliverable] = Field(default_factory=list)
+    scope_creep_alerts: list[ScopeCreepAlert] = Field(default_factory=list)
     still_open_items: list[str] = Field(default_factory=list)
     verified_quotes_count: int = 0
     filtered_claims_count: int = 0

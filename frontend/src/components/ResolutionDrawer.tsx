@@ -15,6 +15,7 @@ import type {
   PromotedDeliverable,
   ResolutionDiff,
   ResolvedTension,
+  ScopeCreepAlert,
 } from '../types/brief';
 
 interface ResolutionDrawerProps {
@@ -30,6 +31,7 @@ interface ResolutionDrawerProps {
   onAcceptField: (fu: BriefFieldUpdate) => void;
   onAcceptDeliverable: (pd: PromotedDeliverable) => void;
   onRejectItem: (kind: 'tension' | 'field' | 'deliverable', id: string) => void;
+  onAddExclusion?: (clause: string) => void;
   onAcceptAll: () => void;
   onClearDiff: () => void;
 }
@@ -47,6 +49,7 @@ export function ResolutionDrawer({
   onAcceptField,
   onAcceptDeliverable,
   onRejectItem,
+  onAddExclusion,
   onAcceptAll,
   onClearDiff,
 }: ResolutionDrawerProps) {
@@ -64,7 +67,8 @@ export function ResolutionDrawer({
     pendingDiff &&
     (pendingDiff.resolved_tensions.length > 0 ||
       pendingDiff.updated_brief_fields.length > 0 ||
-      pendingDiff.promoted_deliverables.length > 0);
+      pendingDiff.promoted_deliverables.length > 0 ||
+      (pendingDiff.scope_creep_alerts?.length ?? 0) > 0);
 
   return (
     <section
@@ -276,38 +280,112 @@ export function ResolutionDrawer({
                 </div>
               ))}
 
-              {/* Updated brief fields */}
-              {pendingDiff.updated_brief_fields.map((fu) => (
-                <div
-                  key={fu.field_key}
-                  className="card space-y-2 p-3.5"
-                  style={{ borderLeft: '3px solid var(--accent-info)' }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#e2e6ec]">
-                      Brief Field: {fu.field_label}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onRejectItem('field', fu.field_key)}
-                        className="btn-secondary h-[24px] px-2 text-[11px]"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onAcceptField(fu)}
-                        className="btn-primary h-[24px] px-2.5 text-[11px]"
-                      >
-                        Accept
-                      </button>
+              {/* Scope Creep Alerts */}
+              {pendingDiff.scope_creep_alerts &&
+                pendingDiff.scope_creep_alerts.map((alert: ScopeCreepAlert) => (
+                  <div
+                    key={alert.id}
+                    className="card space-y-2 p-3.5"
+                    style={{ borderLeft: '3px solid var(--accent-danger)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase"
+                          style={{
+                            borderColor: 'var(--border-danger)',
+                            backgroundColor: 'var(--tint-danger)',
+                            color: 'var(--accent-danger)',
+                          }}
+                        >
+                          Scope Creep Alert · {alert.impact_type}
+                        </span>
+                        <span className="text-xs font-semibold text-[#e2e6ec]">
+                          {alert.summary}
+                        </span>
+                      </div>
+                      {onAddExclusion && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAddExclusion(
+                              `Deferred to Phase 2 / Out of Scope: "${alert.verified_quote.quote}"`,
+                            )
+                          }
+                          className="btn-secondary h-[24px] px-2.5 text-[11px]"
+                        >
+                          Defer to Out-of-Scope
+                        </button>
+                      )}
                     </div>
+                    <blockquote className="rounded border-l-2 border-[#c47a78] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
+                      &ldquo;{alert.verified_quote.quote}&rdquo;
+                    </blockquote>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      {alert.recommended_action}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                    <div className="rounded-[6px] border border-[#242834] bg-[#0e1015] p-2">
-                      <span className="block text-[10px] uppercase text-[var(--text-muted)]">Previous</span>
-                      <span className="text-[var(--text-secondary)]">{fu.previous_value}</span>
+                ))}
+
+              {/* Updated brief fields */}
+              {pendingDiff.updated_brief_fields.map((fu) => {
+                const isTbcToConfirmed =
+                  fu.previous_value.trim().toLowerCase() === 'to be confirmed';
+                return (
+                  <div
+                    key={fu.field_key}
+                    className="card space-y-2 p-3.5"
+                    style={{
+                      borderLeft: isTbcToConfirmed
+                        ? '3px solid var(--accent-success)'
+                        : '3px solid var(--accent-warning)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#e2e6ec]">
+                          Brief Field: {fu.field_label}
+                        </span>
+                        <span
+                          className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                          style={{
+                            borderColor: isTbcToConfirmed
+                              ? 'var(--border-success)'
+                              : 'var(--border-warning)',
+                            backgroundColor: isTbcToConfirmed
+                              ? 'var(--tint-success)'
+                              : 'var(--tint-warning)',
+                            color: isTbcToConfirmed
+                              ? 'var(--accent-success)'
+                              : 'var(--accent-warning)',
+                          }}
+                        >
+                          {isTbcToConfirmed ? 'TBC → Confirmed' : 'Changed'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onRejectItem('field', fu.field_key)}
+                          className="btn-secondary h-[24px] px-2 text-[11px]"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAcceptField(fu)}
+                          className="btn-primary h-[24px] px-2.5 text-[11px]"
+                        >
+                          Accept
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                      <div className="rounded-[6px] border border-[#242834] bg-[#0e1015] p-2">
+                        <span className="block text-[10px] uppercase text-[var(--text-muted)]">Previous</span>
+                        <span className={`text-[var(--text-secondary)] ${isTbcToConfirmed ? '' : 'line-through'}`}>
+                          {fu.previous_value}
+                        </span>
                     </div>
                     <div className="rounded-[6px] border border-[#7a97bf]/40 bg-[#0e1015] p-2">
                       <span className="block text-[10px] uppercase text-[#7a97bf]">Proposed (Client-Stated)</span>
@@ -328,7 +406,8 @@ export function ResolutionDrawer({
                     )}
                   </blockquote>
                 </div>
-              ))}
+                );
+              })}
 
               {/* Promoted deliverables */}
               {pendingDiff.promoted_deliverables.map((pd) => (

@@ -118,6 +118,21 @@ export interface ClientQuestion {
   risk_type: RiskType;
 }
 
+export interface FilteredClaim {
+  category: string;
+  claim: string;
+  reason: string;
+}
+
+export interface DeterministicCheck {
+  id: string;
+  kind: 'budget_math' | 'calendar';
+  severity: 'warning' | 'danger';
+  title: string;
+  detail: string;
+  quote?: string | null;
+}
+
 export interface AnalyzeResponse {
   normalized_text: string;
   audit_summary: AuditSummary;
@@ -129,6 +144,8 @@ export interface AnalyzeResponse {
   client_questions: ClientQuestion[];
   segments?: SourceSegment[];
   pii_redacted_server_side?: boolean;
+  filtered_claims?: FilteredClaim[];
+  deterministic_checks?: DeterministicCheck[];
 }
 
 export interface FieldHistoryEntry {
@@ -206,10 +223,19 @@ export interface PromotedDeliverable {
   verified_quote: VerifiedQuote;
 }
 
+export interface ScopeCreepAlert {
+  id: string;
+  summary: string;
+  impact_type: 'Scope' | 'Timeline' | 'Budget';
+  verified_quote: VerifiedQuote;
+  recommended_action: string;
+}
+
 export interface ResolutionDiff {
   resolved_tensions: ResolvedTension[];
   updated_brief_fields: BriefFieldUpdate[];
   promoted_deliverables: PromotedDeliverable[];
+  scope_creep_alerts?: ScopeCreepAlert[];
   still_open_items: string[];
   verified_quotes_count: number;
   filtered_claims_count: number;
@@ -236,6 +262,7 @@ export interface PersistedWorkspace {
   resolvedTensions: Record<string, ResolvedTension>;
   replyRound: number;
   scopeLock: ScopeLockState;
+  exclusions?: string[];
   activeSampleId?: string | null;
   updatedAt: string;
 }

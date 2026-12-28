@@ -14,6 +14,7 @@ import {
 import { SAMPLE_MESSAGES } from '../data/samples';
 import { getFileKey, isImageFile, type FileOcrState } from '../utils/ocr';
 import { maskPII } from '../utils/piiMasker';
+import { runQuickCheck } from '../utils/quickCheck';
 
 const MAX_TEXT_CHARS = 10000;
 const MAX_UPLOAD_CHARS = 25000;
@@ -104,6 +105,7 @@ export function InputPane({
   const [dragActive, setDragActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [analysisStep, setAnalysisStep] = useState(0);
+  const [showPayloadPreview, setShowPayloadPreview] = useState(false);
 
   useEffect(() => {
     if (!isLoading) {
@@ -167,6 +169,27 @@ export function InputPane({
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    // 1. Intercept pasted screenshots / images and route into client-side OCR
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imageFiles: File[] = [];
+    for (const item of items) {
+      if (item.kind === 'file' && /^image\/(png|jpeg|webp)$/i.test(item.type)) {
+        const blob = item.getAsFile();
+        if (blob) {
+          const ext = item.type === 'image/jpeg' ? 'jpg' : item.type === 'image/webp' ? 'webp' : 'png';
+          imageFiles.push(new File([blob], `pasted-screenshot-${Date.now()}.${ext}`, { type: item.type }));
+        }
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      const { accepted, error } = validateUploadFiles(imageFiles, files.length);
+      setFileError(error);
+      if (accepted.length > 0) onChangeFiles([...files, ...accepted]);
+      return;
+    }
+
+    // 2. Preserve local PII masking on pasted text
     if (!maskEnabled) return;
     const pasted = e.clipboardData.getData('text');
     if (!pasted) return;
@@ -185,6 +208,8 @@ export function InputPane({
     const after = el.value.slice(el.selectionEnd);
     onChangeRaw(before + pasted + after);
   };
+
+  const quickChecks = runQuickCheck(rawText);
 
   return (
     <section
@@ -368,9 +393,62 @@ export function InputPane({
             }}
             onPaste={handlePaste}
             rows={9}
-            placeholder="Paste an email chain, WhatsApp export, or Slack note from a client — or drag & drop .pdf, .docx, .txt, or images (.png, .jpg, .webp) here..."
+            placeholder="Paste an email chain, WhatsApp export, Slack note, or Ctrl+V screenshot — or drag & drop .pdf, .docx, .txt, .md, .eml, or images..."
             className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#e2e6ec] placeholder:text-[var(--text-muted)] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf]"
           />
+
+          {/* Instant Pre-AI Quick Check Pills & PII Payload Preview */}
+          {(quickChecks.length > 0 || rawText.trim().length > 0) && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickChecks.map((pill) => (
+                  <span
+                    key={pill.id}
+                    title={pill.detail}
+                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                    style={{
+                      borderColor:
+                        pill.severity === 'danger'
+                          ? 'var(--border-danger)'
+                          : 'var(--border-warning)',
+                      backgroundColor:
+                        pill.severity === 'danger'
+                          ? 'var(--tint-danger)'
+                          : 'var(--tint-warning)',
+                      color:
+                        pill.severity === 'danger'
+                          ? 'var(--accent-danger)'
+                          : 'var(--accent-warning)',
+                    }}
+                  >
+                    <AlertCircle className="h-2.5 w-2.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    {pill.label}
+                  </span>
+                ))}
+              </div>
+              {rawText.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowPayloadPreview((v) => !v)}
+                  className="text-[10px] font-medium text-[var(--text-muted)] underline hover:text-[#e2e6ec]"
+                >
+                  {showPayloadPreview ? 'Hide AI payload preview' : 'Preview exact AI payload'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {showPayloadPreview && rawText.trim().length > 0 && (
+            <div className="mt-2 rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                <span>Exact text sent to AI ({maskEnabled ? 'PII masked' : 'unmasked'})</span>
+                <span className="font-mono">{displayText.length.toLocaleString()} chars</span>
+              </div>
+              <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {displayText}
+              </pre>
+            </div>
+          )}
 
           {/* Attached file chips */}
           {files.length > 0 && (

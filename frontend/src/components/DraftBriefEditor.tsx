@@ -29,13 +29,17 @@ import { formatBriefMarkdown } from '../utils/formatters';
 interface DraftBriefEditorProps {
   fields: EditableBriefField[];
   deliverables: EditableDeliverable[];
+  exclusions?: string[];
   activeCardId: string | null;
   scopeLock?: ScopeLockState;
+  clientView?: boolean;
   onUpdateField: (key: string, value: string, builderNotes: string) => void;
   onResetField: (key: string) => void;
   onToggleDeliverable: (id: string) => void;
   onAddDeliverable: (label: string) => void;
   onRemoveDeliverable: (id: string) => void;
+  onAddExclusion?: (clause: string) => void;
+  onRemoveExclusion?: (index: number) => void;
   onHighlight: (spans: HighlightSpan[], cardId: string) => void;
   onCopyMarkdown: () => void;
 }
@@ -43,13 +47,17 @@ interface DraftBriefEditorProps {
 export function DraftBriefEditor({
   fields,
   deliverables,
+  exclusions = [],
   activeCardId,
   scopeLock = { locked: false, lockedAt: null, acknowledgedAssumptions: [] },
+  clientView = false,
   onUpdateField,
   onResetField,
   onToggleDeliverable,
   onAddDeliverable,
   onRemoveDeliverable,
+  onAddExclusion,
+  onRemoveExclusion,
   onHighlight,
   onCopyMarkdown,
 }: DraftBriefEditorProps) {
@@ -58,6 +66,7 @@ export function DraftBriefEditor({
   const [openHistoryKey, setOpenHistoryKey] = useState<string | null>(null);
   const [showChecklist, setShowChecklist] = useState(deliverables.length > 0);
   const [newDeliverable, setNewDeliverable] = useState('');
+  const [newExclusion, setNewExclusion] = useState('');
 
   const markdownString = useMemo(
     () => formatBriefMarkdown(fields, deliverables),
@@ -445,6 +454,64 @@ export function DraftBriefEditor({
               </div>
             )}
           </div>
+
+          {/* Explicit Exclusions / Out of Scope */}
+          {(exclusions.length > 0 || (onAddExclusion && !clientView)) && (
+            <div className="border-t border-[#242834] pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#e2e6ec]">
+                  Explicit Exclusions (Out of Scope)
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  {exclusions.length} clause{exclusions.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {exclusions.map((clause, idx) => (
+                  <div
+                    key={`${clause}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-[8px] border border-[#c9ab6b]/30 bg-[#14171e] px-3 py-2 text-xs text-[#e2e6ec]"
+                  >
+                    <span>{clause}</span>
+                    {!isLocked && !clientView && onRemoveExclusion && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveExclusion(idx)}
+                        aria-label="Remove exclusion"
+                        className="shrink-0 p-0.5 text-[#565D6D] hover:text-[#c47a78]"
+                      >
+                        <Trash2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {!isLocked && !clientView && onAddExclusion && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmed = newExclusion.trim();
+                      if (!trimmed) return;
+                      onAddExclusion(trimmed);
+                      setNewExclusion('');
+                    }}
+                    className="flex gap-2 pt-1"
+                  >
+                    <input
+                      type="text"
+                      value={newExclusion}
+                      onChange={(e) => setNewExclusion(e.target.value)}
+                      placeholder="Add an out-of-scope boundary clause…"
+                      className="flex-1 rounded-full border border-[#242834] bg-[#14171e] px-3 py-1.5 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#363c4d] focus:outline-none"
+                    />
+                    <button type="submit" className="btn-secondary">
+                      <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                      Add
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

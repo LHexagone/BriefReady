@@ -143,6 +143,23 @@ export default function App() {
   const [lockModalOpen, setLockModalOpen] = useState(false);
   const [hasExported, setHasExported] = useState(false);
   const [unmaskOnExport, setUnmaskOnExport] = useState(false);
+  const [exclusions, setExclusions] = useState<string[]>([]);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('briefready_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('briefready_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   // Improvement 3 state (opt-in defaults to OFF)
   const [localHistoryEnabled, setHistoryEnabledState] = useState<boolean>(() =>
@@ -263,6 +280,46 @@ export default function App() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
+
+  const handleAddExclusion = useCallback(
+    (clause: string) => {
+      const trimmed = clause.trim();
+      if (!trimmed) return;
+      setExclusions((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+      showToast('Added Out-of-Scope boundary clause');
+    },
+    [showToast],
+  );
+
+  const handleQuickResolveTension = useCallback(
+    (tensionId: string, choice: 'a' | 'b') => {
+      if (!result) return;
+      const tension = result.feasibility_tensions.find((t) => t.id === tensionId);
+      if (!tension) return;
+      const quote = choice === 'a' ? tension.quote_a : tension.quote_b;
+      const start = choice === 'a' ? tension.start_a : tension.start_b;
+      const end = choice === 'a' ? tension.end_a : tension.end_b;
+      const segId = choice === 'a' ? tension.segment_id_a : tension.segment_id_b;
+      const srcLabel = choice === 'a' ? tension.source_label_a : tension.source_label_b;
+      setResolvedTensions((prev) => ({
+        ...prev,
+        [tension.id]: {
+          tension_id: tension.id,
+          title: tension.title,
+          resolution_summary: `Selected Quote ${choice.toUpperCase()} as authoritative.`,
+          verified_quote: {
+            quote,
+            start_index: start,
+            end_index: end,
+            segment_id: segId ?? null,
+            source_label: srcLabel ?? 'Client Message',
+          },
+        },
+      }));
+      showToast(`Tension resolved using Quote ${choice.toUpperCase()}`);
+    },
+    [result, showToast],
+  );
 
   // Wake Render free-tier backend early on app load
   useEffect(() => {
@@ -804,10 +861,11 @@ export default function App() {
       questions,
       resolvedTensions,
       scopeLock,
+      exclusions,
       unmaskPii: unmaskOnExport,
       piiReplacements,
     }),
-    [result, briefFields, deliverables, questions, resolvedTensions, scopeLock, unmaskOnExport, piiReplacements],
+    [result, briefFields, deliverables, questions, resolvedTensions, scopeLock, exclusions, unmaskOnExport, piiReplacements],
   );
 
   const getSlug = () => getExportFileBaseName(briefFields);
@@ -1012,6 +1070,8 @@ export default function App() {
         hasResult={result !== null}
         isInputMode={mode === 'input'}
         maskEnabled={maskEnabled}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         currentStep={currentStep}
         localHistoryEnabled={localHistoryEnabled}
         snapshots={snapshots}
@@ -1293,12 +1353,16 @@ export default function App() {
                         setActiveSpans(spans);
                         setActiveCardId(cardId);
                       }}
+                      onQuickResolveTension={handleQuickResolveTension}
+                      onAskClientTension={() => setRightTab('questions')}
+                      onAddExclusion={handleAddExclusion}
                     />
                   )}
                   {(rightTab === 'all' || rightTab === 'brief') && (
                     <DraftBriefEditor
                       fields={briefFields}
                       deliverables={deliverables}
+                      exclusions={exclusions}
                       activeCardId={activeCardId}
                       scopeLock={scopeLock}
                       onUpdateField={handleUpdateField}
@@ -1306,6 +1370,10 @@ export default function App() {
                       onToggleDeliverable={handleToggleDeliverable}
                       onAddDeliverable={handleAddDeliverable}
                       onRemoveDeliverable={handleRemoveDeliverable}
+                      onAddExclusion={handleAddExclusion}
+                      onRemoveExclusion={(idx) =>
+                        setExclusions((prev) => prev.filter((_, i) => i !== idx))
+                      }
                       onHighlight={(spans, cardId) => {
                         setActiveSpans(spans);
                         setActiveCardId(cardId);
@@ -1393,6 +1461,7 @@ export default function App() {
                     <ResolutionDrawer
                       activeSampleId={activeSampleId}
                       tensions={result?.feasibility_tensions ?? []}
+                      onAddExclusion={handleAddExclusion}
                       resolvedTensions={resolvedTensions}
                       fields={briefFields}
                       questions={questions}
