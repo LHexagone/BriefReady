@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  ChevronDown,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -11,7 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { SAMPLE_MESSAGES } from '../data/samples';
+import { SAMPLE_MESSAGES, type SampleCategory } from '../data/samples';
 import { getFileKey, isImageFile, type FileOcrState } from '../utils/ocr';
 import { maskPII } from '../utils/piiMasker';
 import { runQuickCheck } from '../utils/quickCheck';
@@ -106,6 +107,43 @@ export function InputPane({
   const [fileError, setFileError] = useState<string | null>(null);
   const [analysisStep, setAnalysisStep] = useState(0);
   const [showPayloadPreview, setShowPayloadPreview] = useState(false);
+  const [samplePickerOpen, setSamplePickerOpen] = useState(false);
+  const [sampleCategory, setSampleCategory] = useState<'all' | SampleCategory>('all');
+  const samplePickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!samplePickerOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (samplePickerRef.current && !samplePickerRef.current.contains(e.target as Node)) {
+        setSamplePickerOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSamplePickerOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [samplePickerOpen]);
+
+  const featuredSamples = SAMPLE_MESSAGES.filter((s) => s.featured);
+  const activeSample = SAMPLE_MESSAGES.find((s) => s.id === activeSampleId) ?? null;
+  const activeIsNonFeatured = Boolean(activeSample && !activeSample.featured);
+  const filteredSamples =
+    sampleCategory === 'all'
+      ? SAMPLE_MESSAGES
+      : SAMPLE_MESSAGES.filter((s) => s.category === sampleCategory);
+
+  const selectSample = (sampleId: string, text: string) => {
+    onChangeRaw(text);
+    onChangeFiles([]);
+    setFileError(null);
+    onSelectSampleId?.(sampleId);
+    setSamplePickerOpen(false);
+  };
 
   useEffect(() => {
     if (!isLoading) {
@@ -281,22 +319,17 @@ export function InputPane({
           </div>
         )}
 
-        {/* Top bar: Sample pills */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Top bar: Featured quick-picks + Categorized Sample Picker */}
+        <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5" ref={samplePickerRef}>
             <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">Try a sample:</span>
-            {SAMPLE_MESSAGES.map((sample) => {
+            {featuredSamples.map((sample) => {
               const isActive = activeSampleId === sample.id;
               return (
                 <button
                   key={sample.id}
                   type="button"
-                  onClick={() => {
-                    onChangeRaw(sample.text);
-                    onChangeFiles([]);
-                    setFileError(null);
-                    onSelectSampleId?.(sample.id);
-                  }}
+                  onClick={() => selectSample(sample.id, sample.text)}
                   className="inline-flex h-[26px] items-center rounded-full border px-2.5 text-[11px] font-medium transition"
                   style={{
                     borderColor: isActive ? 'var(--accent-info)' : 'var(--border-strong)',
@@ -308,6 +341,124 @@ export function InputPane({
                 </button>
               );
             })}
+
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={samplePickerOpen}
+                aria-haspopup="dialog"
+                onClick={() => setSamplePickerOpen((v) => !v)}
+                className="inline-flex h-[26px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition"
+                style={{
+                  borderColor:
+                    samplePickerOpen || activeIsNonFeatured
+                      ? 'var(--accent-info)'
+                      : 'var(--border-strong)',
+                  backgroundColor:
+                    samplePickerOpen || activeIsNonFeatured
+                      ? 'var(--tint-info)'
+                      : 'var(--bg-panel)',
+                  color:
+                    samplePickerOpen || activeIsNonFeatured
+                      ? 'var(--text-primary)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                <span>
+                  {activeIsNonFeatured && activeSample
+                    ? activeSample.label
+                    : `Browse all (${SAMPLE_MESSAGES.length})`}
+                </span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${samplePickerOpen ? 'rotate-180' : ''}`}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {samplePickerOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Sample briefs library"
+                  className="animate-fade-in absolute left-0 top-[34px] z-30 w-[min(92vw,560px)] rounded-[12px] border border-[#363c4d] bg-[#14171e] p-3 shadow-2xl"
+                >
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] pb-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(
+                        [
+                          { id: 'all', label: `All (${SAMPLE_MESSAGES.length})` },
+                          { id: 'threads', label: 'Threads' },
+                          { id: 'briefs', label: 'Briefs' },
+                          { id: 'edge-cases', label: 'Edge Cases' },
+                        ] as const
+                      ).map((cat) => {
+                        const active = sampleCategory === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setSampleCategory(cat.id)}
+                            className="rounded-full px-2.5 py-1 text-[10px] font-medium transition"
+                            style={{
+                              backgroundColor: active ? 'var(--tint-info)' : 'transparent',
+                              color: active ? 'var(--accent-info)' : 'var(--text-secondary)',
+                            }}
+                          >
+                            {cat.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSamplePickerOpen(false)}
+                      aria-label="Close sample library"
+                      className="rounded p-0.5 text-[var(--text-muted)] hover:text-[#e2e6ec]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="grid max-h-[320px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                    {filteredSamples.map((sample) => {
+                      const isActive = activeSampleId === sample.id;
+                      return (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          onClick={() => selectSample(sample.id, sample.text)}
+                          className="card flex flex-col items-start gap-1 p-2.5 text-left transition hover:border-[#7a97bf]/60"
+                          style={{
+                            borderColor: isActive ? 'var(--accent-info)' : 'var(--border-subtle)',
+                            backgroundColor: isActive ? 'var(--tint-info)' : 'var(--bg-card)',
+                          }}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-[#e2e6ec]">
+                              {sample.label}
+                            </span>
+                            {isActive && (
+                              <Check
+                                className="h-3.5 w-3.5 shrink-0"
+                                strokeWidth={2}
+                                style={{ color: 'var(--accent-info)' }}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                          <span className="rounded bg-[#0e1015] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                            {sample.tag}
+                          </span>
+                          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                            {sample.summary}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
             {(rawText.length > 0 || files.length > 0) && (
               <button
                 type="button"
