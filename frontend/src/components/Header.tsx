@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
+import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
 import type { WorkspaceSnapshot } from '../types/brief';
 import { HistoryDrawer } from './HistoryDrawer';
 import { StepJourneyBar } from './StepJourneyBar';
@@ -17,6 +17,7 @@ interface HeaderProps {
   onSelectStep: (step: 1 | 2 | 3 | 4) => void;
   onToggleMask: () => void;
   onOpenInfo: () => void;
+  onOpenBenchmarks?: () => void;
   onToggleLocalHistory: (enabled: boolean) => void;
   onSaveSnapshot: (name: string) => void;
   onResumeSnapshot: (snap: WorkspaceSnapshot) => void;
@@ -38,6 +39,7 @@ export function Header({
   onSelectStep,
   onToggleMask,
   onOpenInfo,
+  onOpenBenchmarks,
   onToggleLocalHistory,
   onSaveSnapshot,
   onResumeSnapshot,
@@ -215,6 +217,18 @@ export function Header({
                 ) : (
                   <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 )}
+              </button>
+            )}
+
+            {onOpenBenchmarks && (
+              <button
+                type="button"
+                onClick={onOpenBenchmarks}
+                aria-label="Benchmarks and trust scorecard"
+                title="Benchmarks & Trust"
+                className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
 

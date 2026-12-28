@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { AuditSummaryBar } from './components/AuditSummaryBar';
+import { BenchmarksModal } from './components/BenchmarksModal';
+import { ChangeOrderModal } from './components/ChangeOrderModal';
+import { ClientReplyView } from './components/ClientReplyView';
 import { ConnectorOverlay } from './components/ConnectorOverlay';
 import { DraftBriefEditor } from './components/DraftBriefEditor';
 import { Header } from './components/Header';
@@ -41,10 +44,20 @@ import {
   computeScopeLockHash,
   downloadTextFile,
   exportBriefPdf,
+  exportBriefWordDoc,
   formatClientReadyHtml,
   formatClientReadyMarkdown,
+  formatDeliverablesCsv,
+  formatMilestonesIcs,
   getExportFileBaseName,
+  serializeWorkspaceJson,
 } from './utils/exporters';
+import {
+  buildQaShareUrl,
+  parseQaShareHash,
+  parseReplyShareHash,
+  type SharedQaPayload,
+} from './utils/shareLink';
 import {
   formatBriefMarkdown,
   formatQuestionsChat,
@@ -169,6 +182,11 @@ export default function App() {
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
   const [infoOpen, setInfoOpen] = useState(false);
+  const [benchmarksOpen, setBenchmarksOpen] = useState(false);
+  const [changeOrderOpen, setChangeOrderOpen] = useState(false);
+  const [sharedQaPayload, setSharedQaPayload] = useState<SharedQaPayload | null>(() =>
+    typeof window !== 'undefined' ? parseQaShareHash(window.location.hash) : null,
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | null>(null);
   const slowTimer = useRef<number | null>(null);
@@ -321,10 +339,30 @@ export default function App() {
     [result, showToast],
   );
 
-  // Wake Render free-tier backend early on app load
+  // Wake Render free-tier backend early on app load & inspect hash routes
   useEffect(() => {
     void pingHealth();
-  }, []);
+    const handleHash = () => {
+      const h = window.location.hash;
+      setSharedQaPayload(parseQaShareHash(h));
+      if (h === '#benchmarks') setBenchmarksOpen(true);
+      const reply = parseReplyShareHash(h);
+      if (reply && reply.answers.length > 0) {
+        const answerMap = new Map(reply.answers.map((a) => [a.question_id, a.answer]));
+        setQuestions((prev) =>
+          prev.map((q) =>
+            answerMap.has(q.id) ? { ...q, inline_answer: answerMap.get(q.id) } : q,
+          ),
+        );
+        setRightTab('resolve');
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        showToast(`Imported ${reply.answers.length} client answer${reply.answers.length === 1 ? '' : 's'} — ready to verify`);
+      }
+    };
+    handleHash();
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, [showToast]);
 
   // Restore draft ONLY if user explicitly opted in to local history
   useEffect(() => {
@@ -1063,6 +1101,18 @@ export default function App() {
     }
   };
 
+  if (sharedQaPayload) {
+    return (
+      <ClientReplyView
+        payload={sharedQaPayload}
+        onBackToApp={() => {
+          setSharedQaPayload(null);
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="relative min-h-screen flex flex-col">
       <InteractiveBackground />
@@ -1079,6 +1129,7 @@ export default function App() {
         onSelectStep={handleSelectStep}
         onToggleMask={handleToggleMask}
         onOpenInfo={() => setInfoOpen(true)}
+        onOpenBenchmarks={() => setBenchmarksOpen(true)}
         onToggleLocalHistory={handleToggleLocalHistory}
         onSaveSnapshot={handleSaveSnapshot}
         onResumeSnapshot={handleResumeSnapshot}
@@ -1186,6 +1237,54 @@ export default function App() {
                 onExportPdf={handleExportPdf}
                 onExportMarkdown={handleExportMarkdown}
                 onExportHtml={handleExportHtml}
+                onExportWordDoc={() => {
+                  exportBriefWordDoc(exportBundle);
+                  setHasExported(true);
+                  showToast(`Downloaded ${getSlug()}.doc`);
+                }}
+                onExportCsv={() => {
+                  const filename = `${getSlug()}-deliverables.csv`;
+                  downloadTextFile(
+                    formatDeliverablesCsv(deliverables),
+                    filename,
+                    'text/csv;charset=utf-8',
+                  );
+                  showToast(`Downloaded ${filename}`);
+                }}
+                onExportIcs={() => {
+                  const filename = `${getSlug()}-milestones.ics`;
+                  const timelineVal =
+                    briefFields.find((f) => f.key === 'timeline')?.value ?? '';
+                  downloadTextFile(
+                    formatMilestonesIcs(projectTitle, timelineVal, deliverables),
+                    filename,
+                    'text/calendar;charset=utf-8',
+                  );
+                  showToast(`Downloaded ${filename}`);
+                }}
+                onExportJson={() => {
+                  if (!result) return;
+                  const filename = `${getSlug()}.briefready.json`;
+                  downloadTextFile(
+                    serializeWorkspaceJson({
+                      rawText,
+                      result,
+                      briefFields,
+                      deliverables,
+                      questions,
+                      resolvedTensions,
+                      replyRound,
+                      scopeLock,
+                      exclusions,
+                      activeSampleId,
+                      updatedAt: new Date().toISOString(),
+                    }),
+                    filename,
+                    'application/json;charset=utf-8',
+                  );
+                  showToast(`Downloaded ${filename}`);
+                }}
+                onOpenChangeOrder={() => setChangeOrderOpen(true)}
                 onCopyMarkdown={() =>
                   void copyText(
                     formatBriefMarkdown(briefFields, deliverables),
@@ -1455,6 +1554,10 @@ export default function App() {
                           `Copied ${count} question${count === 1 ? '' : 's'} (${format})`,
                         );
                       }}
+                      onShareQaLink={() => {
+                        const url = buildQaShareUrl(projectTitle, questions);
+                        void copyText(url, 'Copied zero-DB client Q&A link (#qa=...)');
+                      }}
                     />
                   )}
                   {rightTab === 'resolve' && (
@@ -1494,6 +1597,14 @@ export default function App() {
       />
 
       <InfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
+      <BenchmarksModal open={benchmarksOpen} onClose={() => setBenchmarksOpen(false)} />
+      <ChangeOrderModal
+        open={changeOrderOpen}
+        projectTitle={projectTitle}
+        scopeLock={scopeLock}
+        onClose={() => setChangeOrderOpen(false)}
+        onExported={(msg) => showToast(msg)}
+      />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

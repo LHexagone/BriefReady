@@ -29,6 +29,7 @@ interface QuestionsPanelProps {
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
   onCopyQuestions: (format: 'email' | 'chat') => void;
+  onShareQaLink?: () => void;
 }
 
 export function QuestionsPanel({
@@ -44,6 +45,7 @@ export function QuestionsPanel({
   onAddQuestion,
   onRemoveQuestion,
   onCopyQuestions,
+  onShareQaLink,
 }: QuestionsPanelProps) {
   const [format, setFormat] = useState<'email' | 'chat'>('email');
   const [tone, setTone] = useState<MessageTone>('friendly');
@@ -183,6 +185,16 @@ export function QuestionsPanel({
             <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
             Add
           </button>
+          {onShareQaLink && (
+            <button
+              type="button"
+              disabled={selectedCount === 0}
+              onClick={onShareQaLink}
+              className="btn-secondary h-[28px] px-2.5 text-[11px]"
+            >
+              Share Link
+            </button>
+          )}
         </div>
       </div>
 

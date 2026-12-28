@@ -34,6 +34,11 @@ interface AuditSummaryBarProps {
   onExportPdf: () => void;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
+  onExportWordDoc?: () => void;
+  onExportCsv?: () => void;
+  onExportIcs?: () => void;
+  onExportJson?: () => void;
+  onOpenChangeOrder?: () => void;
   onCopyMarkdown: () => void;
 }
 
@@ -56,6 +61,11 @@ export function AuditSummaryBar({
   onExportPdf,
   onExportMarkdown,
   onExportHtml,
+  onExportWordDoc,
+  onExportCsv,
+  onExportIcs,
+  onExportJson,
+  onOpenChangeOrder,
   onCopyMarkdown,
 }: AuditSummaryBarProps) {
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -341,14 +351,25 @@ export function AuditSummaryBar({
         </button>
 
         {scopeLock.locked ? (
-          <button
-            type="button"
-            onClick={onUnlockScope}
-            className="btn-secondary h-[34px] px-3.5 text-xs"
-          >
-            <Unlock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            Unlock
-          </button>
+          <>
+            {onOpenChangeOrder && (
+              <button
+                type="button"
+                onClick={onOpenChangeOrder}
+                className="btn-secondary h-[34px] px-3 text-xs"
+              >
+                Change Order
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onUnlockScope}
+              className="btn-secondary h-[34px] px-3.5 text-xs"
+            >
+              <Unlock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              Unlock
+            </button>
+          </>
         ) : (
           <button
             type="button"
@@ -418,6 +439,62 @@ export function AuditSummaryBar({
                 <FileCode2 className="h-3.5 w-3.5 text-[#9988b8]" strokeWidth={1.75} aria-hidden="true" />
                 Download HTML (.html)
               </button>
+              {onExportWordDoc && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    onExportWordDoc();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:bg-[#1e222c]"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
+                  Download Word (.doc)
+                </button>
+              )}
+              {onExportCsv && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    onExportCsv();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs text-[#e2e6ec] transition hover:bg-[#1e222c]"
+                >
+                  <ListChecks className="h-3.5 w-3.5 text-[#6fa889]" strokeWidth={1.75} aria-hidden="true" />
+                  Deliverables CSV (.csv)
+                </button>
+              )}
+              {onExportIcs && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    onExportIcs();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs text-[#e2e6ec] transition hover:bg-[#1e222c]"
+                >
+                  <FileDown className="h-3.5 w-3.5 text-[#c9ab6b]" strokeWidth={1.75} aria-hidden="true" />
+                  Milestones (.ics)
+                </button>
+              )}
+              {onExportJson && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    onExportJson();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-xs text-[#e2e6ec] transition hover:bg-[#1e222c]"
+                >
+                  <FileCode2 className="h-3.5 w-3.5 text-[#8b95a5]" strokeWidth={1.75} aria-hidden="true" />
+                  Backup (.briefready.json)
+                </button>
+              )}
               <div className="my-1 border-t border-[#242834]" />
               <button
                 type="button"
