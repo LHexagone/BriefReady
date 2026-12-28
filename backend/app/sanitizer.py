@@ -1,6 +1,13 @@
 """Step 1: Input cleanup, validation, and prompt-injection boundary wrapping."""
 
+import re
+
 from app.config import settings
+
+_TRIVIAL_GREETING_RE = re.compile(
+    r"^(?:hi|hey|hello|test|testing|ok|okay|thanks|thank you|yo|sup)[!.?\s]*$",
+    re.IGNORECASE,
+)
 
 
 class InputValidationError(ValueError):
@@ -24,6 +31,20 @@ def normalize_text(raw: str, max_chars: int | None = None) -> str:
         raise InputValidationError(
             f"Client message exceeds the maximum length of {limit:,} characters "
             f"(received {len(cleaned):,})."
+        )
+    if len(cleaned) < 10 or _TRIVIAL_GREETING_RE.match(cleaned):
+        raise InputValidationError(
+            "Message is too short to review. Please paste a client project request with at least one sentence."
+        )
+    # Basic gibberish / keyboard-mash guard
+    letters = re.sub(r"[^A-Za-z]", "", cleaned)
+    if " " not in cleaned and len(cleaned) >= 12 and len(letters) >= 10:
+        raise InputValidationError(
+            "Input looks like gibberish or non-project text. Please paste a readable client brief."
+        )
+    if len(letters) >= 15 and not re.search(r"[aeiouAEIOU]", letters):
+        raise InputValidationError(
+            "Input looks like gibberish or non-project text. Please paste a readable client brief."
         )
     return cleaned
 

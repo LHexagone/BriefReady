@@ -16,7 +16,7 @@ import { getFileKey, isImageFile, type FileOcrState } from '../utils/ocr';
 import { maskPII } from '../utils/piiMasker';
 import { runQuickCheck } from '../utils/quickCheck';
 
-const MAX_TEXT_CHARS = 10000;
+const MAX_TEXT_CHARS = 20000;
 const MAX_UPLOAD_CHARS = 25000;
 const MAX_FILES = 3;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;

@@ -18,7 +18,9 @@ QuestionPriority = Literal["P0", "P1"]
 
 
 class AnalyzeRequest(BaseModel):
-    text: str = Field(..., description="Client request message (1 to 10,000 characters).")
+    text: str = Field(..., description="Client request message (1 to 20,000 characters).")
+    project_type: Optional[str] = Field(default=None, description="Optional project type hint.")
+    force_fallback: bool = Field(default=False, description="Force deterministic rule-based fallback.")
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +231,7 @@ class AnalyzeResponse(BaseModel):
     client_questions: list[ClientQuestion]
     segments: list[SourceSegment] = Field(default_factory=list)
     pii_redacted_server_side: bool = False
+    fallback_used: bool = False
     filtered_claims: list[FilteredClaim] = Field(default_factory=list)
     deterministic_checks: list[DeterministicCheck] = Field(default_factory=list)
 

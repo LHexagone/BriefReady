@@ -72,8 +72,15 @@ def test_analyze_empty_input_rejected():
 
 
 def test_analyze_too_long_input_rejected():
-    res = client.post("/api/analyze", json={"text": "a" * 10001})
+    res = client.post("/api/analyze", json={"text": "a" * 20001})
     assert res.status_code == 422
+
+
+def test_analyze_trivial_greeting_and_gibberish_rejected():
+    res_hi = client.post("/api/analyze", json={"text": "hi!"})
+    assert res_hi.status_code == 422
+    res_gib = client.post("/api/analyze", json={"text": "asdfghjklqwertyuiop"})
+    assert res_gib.status_code == 422
 
 
 def test_rate_limit_enforced_at_16th_request():
