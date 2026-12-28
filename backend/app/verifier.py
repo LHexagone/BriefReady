@@ -1,5 +1,7 @@
 """Step 3: Python quote verifier, exact/normalized offset mapper, segment attribution, and TBC locker."""
 
+import datetime
+import re
 import unicodedata
 
 from app.schemas import (
@@ -9,9 +11,11 @@ from app.schemas import (
     BriefFieldUpdate,
     ClientQuestion,
     DeliverableItem,
+    DeterministicCheck,
     DraftBrief,
     ExtractedRequirement,
     FeasibilityTension,
+    FilteredClaim,
     PromotedDeliverable,
     RawBriefField,
     RawExtractionResult,
@@ -23,6 +27,122 @@ from app.schemas import (
     VagueTerm,
     VerifiedQuote,
 )
+
+_CURRENCY_RE = re.compile(r"(₹|\$|€|£)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|K)?")
+_ISO_DATE_RE = re.compile(r"\b(202[4-9])-(\d{2})-(\d{2})\b")
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+    "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+_NAMED_DATE_RE = re.compile(
+    r"\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    r"\s+(\d{1,2})(?:st|nd|rd|th)?(?:,\s*(202[4-9]))?\b",
+    re.IGNORECASE,
+)
+_FIXED_HOLIDAYS = {
+    (1, 1): "New Year's Day",
+    (1, 26): "Republic Day (IN)",
+    (7, 4): "Independence Day (US)",
+    (8, 15): "Independence Day (IN)",
+    (10, 2): "Gandhi Jayanti (IN)",
+    (12, 25): "Christmas Day",
+}
+
+
+def run_deterministic_checks(text: str) -> list[DeterministicCheck]:
+    """Run zero-hallucination pure-Python budget-math and calendar/holiday checks."""
+    checks: list[DeterministicCheck] = []
+
+    # 1. Budget-math / conflicting currency amounts check
+    seen_amounts: list[tuple[str, float, str]] = []
+    seen_values: set[tuple[str, float]] = set()
+    for m in _CURRENCY_RE.finditer(text):
+        sym = m.group(1)
+        num_str = m.group(2).replace(",", "")
+        mult = 1000.0 if m.group(3) else 1.0
+        try:
+            val = float(num_str) * mult
+        except ValueError:
+            continue
+        if (sym, val) not in seen_values:
+            seen_values.add((sym, val))
+            seen_amounts.append((sym, val, m.group(0).strip()))
+
+    if len(seen_amounts) >= 2:
+        by_currency: dict[str, list[tuple[float, str]]] = {}
+        for sym, val, raw in seen_amounts:
+            by_currency.setdefault(sym, []).append((val, raw))
+        for sym, vals in by_currency.items():
+            if len(vals) >= 2:
+                summary = " vs ".join(r for _, r in vals[:4])
+                checks.append(
+                    DeterministicCheck(
+                        id=f"det-budget-{len(checks) + 1}",
+                        kind="budget_math",
+                        severity="warning",
+                        title=f"Multiple {sym} figures detected ({summary})",
+                        detail=(
+                            "Verify whether these amounts are conflicting total budgets or "
+                            "separate line items that should sum to a confirmed total."
+                        ),
+                        quote=vals[0][1],
+                    )
+                )
+
+    # 2. Calendar weekend & fixed-holiday check
+    checked_dates: set[tuple[int, int, int]] = set()
+    found_dates: list[tuple[datetime.date, str]] = []
+    for m in _ISO_DATE_RE.finditer(text):
+        try:
+            d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            if (d.year, d.month, d.day) not in checked_dates:
+                checked_dates.add((d.year, d.month, d.day))
+                found_dates.append((d, m.group(0)))
+        except ValueError:
+            continue
+    for m in _NAMED_DATE_RE.finditer(text):
+        month = _MONTH_MAP.get(m.group(1).lower())
+        day = int(m.group(2))
+        year = int(m.group(3)) if m.group(3) else 2026
+        if month:
+            try:
+                d = datetime.date(year, month, day)
+                if (d.year, d.month, d.day) not in checked_dates:
+                    checked_dates.add((d.year, d.month, d.day))
+                    found_dates.append((d, m.group(0)))
+            except ValueError:
+                continue
+
+    for d, raw_date in found_dates[:3]:
+        hol = _FIXED_HOLIDAYS.get((d.month, d.day))
+        if hol:
+            checks.append(
+                DeterministicCheck(
+                    id=f"det-cal-{len(checks) + 1}",
+                    kind="calendar",
+                    severity="warning",
+                    title=f"Target date falls on {hol} ({raw_date})",
+                    detail="Confirm whether launch/delivery support is expected on this public holiday.",
+                    quote=raw_date,
+                )
+            )
+        elif d.weekday() >= 5:
+            day_name = "Saturday" if d.weekday() == 5 else "Sunday"
+            checks.append(
+                DeterministicCheck(
+                    id=f"det-cal-{len(checks) + 1}",
+                    kind="calendar",
+                    severity="warning",
+                    title=f"Target date falls on a {day_name} ({raw_date})",
+                    detail="Verify if weekend deployment or sign-off availability is confirmed.",
+                    quote=raw_date,
+                )
+            )
+
+    return checks
 
 TBC = "To be confirmed"
 
@@ -389,6 +509,7 @@ def verify_extraction(
         client_questions=verified_questions,
         segments=seg_list,
         pii_redacted_server_side=pii_redacted_server_side,
+        deterministic_checks=run_deterministic_checks(normalized_text),
     )
 
 

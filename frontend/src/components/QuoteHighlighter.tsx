@@ -110,25 +110,28 @@ function buildSegments(
 
 const KIND_STYLES: Record<Exclude<HighlightKind, 'pii'>, React.CSSProperties> = {
   confirmed: {
-    backgroundColor: 'var(--tint-success)',
-    borderLeft: '3px solid var(--accent-success)',
+    backgroundColor: 'rgba(111, 168, 137, 0.14)',
+    borderBottom: '2px solid var(--accent-success)',
     color: 'var(--text-primary)',
-    padding: '1px 5px',
+    padding: '1px 4px',
     borderRadius: '4px',
+    cursor: 'pointer',
   },
   unclear: {
-    backgroundColor: 'var(--tint-warning)',
-    borderLeft: '3px solid var(--accent-warning)',
+    backgroundColor: 'rgba(201, 171, 107, 0.14)',
+    borderBottom: '2px solid var(--accent-warning)',
     color: 'var(--text-primary)',
-    padding: '1px 5px',
+    padding: '1px 4px',
     borderRadius: '4px',
+    cursor: 'pointer',
   },
   tension: {
-    backgroundColor: 'var(--tint-danger)',
-    borderLeft: '3px solid var(--accent-danger)',
+    backgroundColor: 'rgba(196, 122, 120, 0.16)',
+    borderBottom: '2px solid var(--accent-danger)',
     color: 'var(--text-primary)',
-    padding: '1px 5px',
+    padding: '1px 4px',
     borderRadius: '4px',
+    cursor: 'pointer',
   },
 };
 

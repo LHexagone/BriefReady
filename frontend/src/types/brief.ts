@@ -220,6 +220,7 @@ export interface ScopeLockState {
   locked: boolean;
   lockedAt: string | null;
   acknowledgedAssumptions: string[];
+  lockHash?: string | null;
 }
 
 // ---------------------------------------------------------------------------

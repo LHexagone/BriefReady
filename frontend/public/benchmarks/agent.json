@@ -1,0 +1,19 @@
+{
+  "name": "BriefReady",
+  "version": "3.1.0",
+  "positioning": "Zero-DB, PII-masked, verbatim-quote-verified project brief & scope-lock tool",
+  "architecture": {
+    "frontend": "React 19 + TypeScript + Vite + Tailwind CSS v4",
+    "backend": "FastAPI + Pydantic v2 + Deterministic Python Verifier",
+    "storage": "Zero server-side database; opt-in browser localStorage (OFF by default)",
+    "privacy": "Default-ON client-side PII masking + in-memory backend redaction + local-only export unmasking"
+  },
+  "guarantees": {
+    "confirmed_without_verbatim_quote_pct": 0,
+    "client_side_ocr_supported": true,
+    "supported_upload_formats": [".pdf", ".docx", ".txt", ".md", ".eml", ".png", ".jpg", ".jpeg", ".webp"],
+    "deterministic_checks": ["verbatim_quote_offset_matching", "budget_math_conflict_check", "weekend_holiday_calendar_check", "scope_lock_sha256_hash"],
+    "exports": ["pdf_clean_print", "markdown", "html", "scope_lock_certificate"]
+  },
+  "updated_at": "2026-12-28T17:40:00Z"
+}

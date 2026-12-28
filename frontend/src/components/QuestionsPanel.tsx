@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { EditableQuestion, QuestionPriority } from '../types/brief';
-import { formatQuestionsChat, formatQuestionsEmail } from '../utils/formatters';
+import { formatQuestionsChat, formatQuestionsEmail, type MessageTone } from '../utils/formatters';
 
 interface QuestionsPanelProps {
   questions: EditableQuestion[];
@@ -46,6 +46,7 @@ export function QuestionsPanel({
   onCopyQuestions,
 }: QuestionsPanelProps) {
   const [format, setFormat] = useState<'email' | 'chat'>('email');
+  const [tone, setTone] = useState<MessageTone>('friendly');
   const [showPreview, setShowPreview] = useState(false);
   const [showResolved, setShowResolved] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,8 +60,11 @@ export function QuestionsPanel({
   const selectedCount = openQuestions.filter((q) => q.selected).length;
   const answeredCount = openQuestions.filter((q) => (q.inline_answer ?? '').trim().length > 0).length;
   const formattedPreview = useMemo(
-    () => (format === 'email' ? formatQuestionsEmail(questions) : formatQuestionsChat(questions)),
-    [format, questions],
+    () =>
+      format === 'email'
+        ? formatQuestionsEmail(questions, tone)
+        : formatQuestionsChat(questions, tone),
+    [format, tone, questions],
   );
 
   const handleAdd = (e: React.FormEvent) => {
@@ -125,7 +129,24 @@ export function QuestionsPanel({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]" aria-label="Message tone">
+            {(['friendly', 'direct', 'formal'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTone(t)}
+                className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium capitalize transition ${
+                  tone === t
+                    ? 'bg-[#242834] text-[#e2e6ec]'
+                    : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
           <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]">
             <button
               type="button"

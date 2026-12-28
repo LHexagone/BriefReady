@@ -7,13 +7,15 @@ Never logs client message or document contents.
 
 import io
 import re
+from email import policy as email_policy
+from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
 from app.pii_redactor import redact_pii
 from app.schemas import SourceSegment
 
-SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".txt"})
+SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".txt", ".md", ".eml"})
 
 # WhatsApp: "[12/04/26, 10:15] Maya:" or "12/04/2026, 10:15 AM - Maya:"
 _WHATSAPP_RE = re.compile(
@@ -266,6 +268,48 @@ def extract_docx_segments(file_bytes: bytes, filename: str) -> list[dict[str, An
     return parse_thread_segments(combined, source_prefix=filename)
 
 
+def extract_eml_segments(content: bytes, filename: str) -> list[dict[str, Any]]:
+    """Parse an .eml email file using Python stdlib into attributed SourceSegments."""
+    try:
+        msg = BytesParser(policy=email_policy.default).parsebytes(content)
+    except Exception as exc:
+        raise IngestionError(
+            f"Could not read email file '{filename}'. Please ensure it is a valid .eml file.",
+            status_code=422,
+        ) from exc
+
+    sender = _clean_speaker_label(str(msg.get("From", "Client")))
+    date_header = str(msg.get("Date", "")).strip() or None
+    subject = str(msg.get("Subject", "")).strip()
+
+    body = ""
+    text_part = msg.get_body(preferencelist=("plain", "html"))
+    if text_part is not None:
+        raw_body = text_part.get_content()
+        if isinstance(raw_body, bytes):
+            raw_body = raw_body.decode("utf-8", errors="replace")
+        if text_part.get_content_type() == "text/html":
+            body = re.sub(r"<[^>]+>", " ", str(raw_body))
+            body = re.sub(r"\s+", " ", body).strip()
+        else:
+            body = _normalize_newlines(str(raw_body)).strip()
+
+    if not body:
+        raise IngestionError(
+            f"'{filename}' contains no readable email text.",
+            status_code=422,
+        )
+
+    header_line = f"Subject: {subject}\n" if subject else ""
+    parsed = parse_thread_segments(f"{header_line}{body}", source_prefix=filename)
+    for seg in parsed:
+        if not seg.get("speaker") or seg.get("speaker") == "Client":
+            seg["speaker"] = sender
+        if not seg.get("timestamp_optional") and date_header:
+            seg["timestamp_optional"] = date_header
+    return parsed
+
+
 def extract_file_segments(
     filename: str,
     content: bytes,
@@ -277,7 +321,7 @@ def extract_file_segments(
 
     if ext not in SUPPORTED_EXTENSIONS:
         raise IngestionError(
-            f"Unsupported file type '{ext or safe_name}'. Only .pdf, .docx, and .txt files are supported.",
+            f"Unsupported file type '{ext or safe_name}'. Only .pdf, .docx, .txt, .md, and .eml files are supported.",
             status_code=400,
         )
 
@@ -298,6 +342,8 @@ def extract_file_segments(
         return extract_pdf_segments(content, safe_name)
     if ext == ".docx":
         return extract_docx_segments(content, safe_name)
+    if ext == ".eml":
+        return extract_eml_segments(content, safe_name)
 
     try:
         decoded = content.decode("utf-8")

@@ -203,6 +203,21 @@ class ClientQuestion(BaseModel):
     risk_type: RiskType
 
 
+class FilteredClaim(BaseModel):
+    category: str
+    claim: str
+    reason: str
+
+
+class DeterministicCheck(BaseModel):
+    id: str
+    kind: Literal["budget_math", "calendar"]
+    severity: Literal["warning", "danger"]
+    title: str
+    detail: str
+    quote: Optional[str] = None
+
+
 class AnalyzeResponse(BaseModel):
     normalized_text: str
     audit_summary: AuditSummary
@@ -214,6 +229,8 @@ class AnalyzeResponse(BaseModel):
     client_questions: list[ClientQuestion]
     segments: list[SourceSegment] = Field(default_factory=list)
     pii_redacted_server_side: bool = False
+    filtered_claims: list[FilteredClaim] = Field(default_factory=list)
+    deterministic_checks: list[DeterministicCheck] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

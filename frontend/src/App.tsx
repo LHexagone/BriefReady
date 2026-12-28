@@ -38,6 +38,7 @@ import {
   resolveBrief,
 } from './utils/api';
 import {
+  computeScopeLockHash,
   downloadTextFile,
   exportBriefPdf,
   formatClientReadyHtml,
@@ -141,6 +142,7 @@ export default function App() {
   const [scopeLock, setScopeLock] = useState<ScopeLockState>(INITIAL_LOCK);
   const [lockModalOpen, setLockModalOpen] = useState(false);
   const [hasExported, setHasExported] = useState(false);
+  const [unmaskOnExport, setUnmaskOnExport] = useState(false);
 
   // Improvement 3 state (opt-in defaults to OFF)
   const [localHistoryEnabled, setHistoryEnabledState] = useState<boolean>(() =>
@@ -758,28 +760,41 @@ export default function App() {
     return items;
   }, [result, resolvedTensions, briefFields]);
 
+  const applyScopeLock = async (acknowledgedAssumptions: string[], toastMsg: string) => {
+    const lockedAt = new Date().toISOString();
+    const lockHash = await computeScopeLockHash({
+      title: projectTitle || 'Project Scope Brief',
+      lockedAt,
+      fields: briefFields,
+      deliverables,
+      assumptions: acknowledgedAssumptions,
+    });
+    setScopeLock({
+      locked: true,
+      lockedAt,
+      acknowledgedAssumptions,
+      lockHash,
+    });
+    showToast(`${toastMsg} (#${lockHash.slice(0, 8)})`);
+  };
+
   const handleRequestLockScope = () => {
     if (openItemsList.length > 0) {
       setLockModalOpen(true);
       return;
     }
-    setScopeLock({
-      locked: true,
-      lockedAt: new Date().toLocaleString(),
-      acknowledgedAssumptions: [],
-    });
-    showToast('Scope locked for export');
+    void applyScopeLock([], 'Scope locked for export');
   };
 
   const handleConfirmLockScope = (acknowledgedAssumptions: string[]) => {
-    setScopeLock({
-      locked: true,
-      lockedAt: new Date().toLocaleString(),
-      acknowledgedAssumptions,
-    });
     setLockModalOpen(false);
-    showToast('Scope locked with acknowledged Open Assumptions');
+    void applyScopeLock(acknowledgedAssumptions, 'Scope locked with Open Assumptions');
   };
+
+  const piiReplacements = useMemo(
+    () => (maskEnabled && rawText ? maskPII(rawText).replacements : []),
+    [maskEnabled, rawText],
+  );
 
   const exportBundle = useMemo(
     () => ({
@@ -789,8 +804,10 @@ export default function App() {
       questions,
       resolvedTensions,
       scopeLock,
+      unmaskPii: unmaskOnExport,
+      piiReplacements,
     }),
-    [result, briefFields, deliverables, questions, resolvedTensions, scopeLock],
+    [result, briefFields, deliverables, questions, resolvedTensions, scopeLock, unmaskOnExport, piiReplacements],
   );
 
   const getSlug = () => getExportFileBaseName(briefFields);
@@ -932,9 +949,28 @@ export default function App() {
     [questions],
   );
 
-  const projectTitle = useMemo(
-    () => briefFields.find((f) => f.key === 'project_title')?.value ?? '',
-    [briefFields],
+  const projectTitle = useMemo(() => {
+    const raw = briefFields.find((f) => f.key === 'project_title')?.value?.trim() ?? '';
+    if (raw && raw.toLowerCase() !== 'to be confirmed') return raw;
+    if (activeSampleId) {
+      const sample = SAMPLE_MESSAGES.find((s) => s.id === activeSampleId);
+      if (sample) return sample.label;
+    }
+    const obj = briefFields.find((f) => f.key === 'objective')?.value?.trim() ?? '';
+    if (obj && obj.toLowerCase() !== 'to be confirmed') {
+      return obj.length > 48 ? `${obj.slice(0, 48).trim()}…` : obj;
+    }
+    return 'Project Scope Brief';
+  }, [briefFields, activeSampleId]);
+
+  const vagueTermsCount = useMemo(
+    () => (result ? result.vague_terms.length : 0),
+    [result],
+  );
+
+  const openP0Count = useMemo(
+    () => questions.filter((q) => !q.resolved && q.priority === 'P0').length,
+    [questions],
   );
 
   const currentStep: 1 | 2 | 3 | 4 =
@@ -1073,9 +1109,14 @@ export default function App() {
                 summary={result.audit_summary}
                 missingFieldsCount={missingFieldsCount}
                 tensionCount={openTensionsCount}
+                vagueTermsCount={vagueTermsCount}
+                openP0Count={openP0Count}
                 openItemsCount={openItemsList.length}
                 scopeLock={scopeLock}
                 openExportSignal={exportMenuSignal}
+                hasMaskedPii={piiReplacements.length > 0}
+                unmaskOnExport={unmaskOnExport}
+                onToggleUnmaskOnExport={() => setUnmaskOnExport((v) => !v)}
                 onOpenResolve={() => setRightTab('resolve')}
                 onRequestLockScope={handleRequestLockScope}
                 onUnlockScope={() => {

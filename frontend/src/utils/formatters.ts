@@ -201,22 +201,49 @@ export function formatBriefPlainText(
   return lines.join('\n').trim();
 }
 
-export function formatQuestionsEmail(questions: EditableQuestion[]): string {
+export type MessageTone = 'friendly' | 'direct' | 'formal';
+
+export function formatQuestionsEmail(
+  questions: EditableQuestion[],
+  tone: MessageTone = 'friendly',
+): string {
   const selected = questions.filter((q) => q.selected && !q.resolved);
   if (selected.length === 0) return '';
 
   const p0 = selected.filter((q) => q.priority === 'P0');
   const p1 = selected.filter((q) => q.priority === 'P1');
 
-  const lines: string[] = [
-    'Hi,',
-    '',
-    'Thanks for sharing your project details! Before I put together a clear quote and timeline, could you help clarify a few quick points?',
-    '',
-  ];
+  const lines: string[] = [];
+
+  if (tone === 'direct') {
+    lines.push('Hi,');
+    lines.push('');
+    lines.push('Before we lock scope and begin, please confirm the following items:');
+    lines.push('');
+  } else if (tone === 'formal') {
+    lines.push('Hello,');
+    lines.push('');
+    lines.push(
+      'Thank you for sharing your project brief. To finalize the scope, timeline, and quotation accurately, please provide clarification on the items below:',
+    );
+    lines.push('');
+  } else {
+    lines.push('Hi,');
+    lines.push('');
+    lines.push(
+      'Thanks for sharing your project details! Before I put together a clear quote and timeline, could you help clarify a few quick points?',
+    );
+    lines.push('');
+  }
 
   if (p0.length > 0) {
-    lines.push('Needed to finalize scope & timeline:');
+    lines.push(
+      tone === 'formal'
+        ? 'Required prior to project kickoff (P0):'
+        : tone === 'direct'
+          ? 'Must-answer (P0):'
+          : 'Needed to finalize scope & timeline:',
+    );
     p0.forEach((q, idx) => {
       lines.push(`${idx + 1}. ${q.question}`);
     });
@@ -224,28 +251,56 @@ export function formatQuestionsEmail(questions: EditableQuestion[]): string {
   }
 
   if (p1.length > 0) {
-    lines.push('Helpful to confirm before final handoff:');
+    lines.push(
+      tone === 'formal'
+        ? 'Additional clarifications (P1):'
+        : tone === 'direct'
+          ? 'Good to confirm (P1):'
+          : 'Helpful to confirm before final handoff:',
+    );
     p1.forEach((q, idx) => {
       lines.push(`${idx + 1}. ${q.question}`);
     });
     lines.push('');
   }
 
-  lines.push('Once you confirm these, I will send back an updated brief and quote.');
-  lines.push('');
-  lines.push('Best,');
+  if (tone === 'direct') {
+    lines.push('Reply inline and I will update the locked brief right away.');
+    lines.push('');
+    lines.push('Thanks,');
+  } else if (tone === 'formal') {
+    lines.push(
+      'Upon receipt of your responses, I will issue the updated project brief and final quotation for your approval.',
+    );
+    lines.push('');
+    lines.push('Kind regards,');
+  } else {
+    lines.push('Once you confirm these, I will send back an updated brief and quote.');
+    lines.push('');
+    lines.push('Best,');
+  }
 
   return lines.join('\n');
 }
 
-export function formatQuestionsChat(questions: EditableQuestion[]): string {
+export function formatQuestionsChat(
+  questions: EditableQuestion[],
+  tone: MessageTone = 'friendly',
+): string {
   const selected = questions.filter((q) => q.selected && !q.resolved);
   if (selected.length === 0) return '';
 
-  const lines: string[] = [
-    'Hey! Thanks for reaching out. Quick questions so I can give you an accurate quote:',
-    '',
-  ];
+  const lines: string[] = [];
+  if (tone === 'direct') {
+    lines.push('Quick clarifications needed before we lock scope:');
+    lines.push('');
+  } else if (tone === 'formal') {
+    lines.push('Hello — thank you for sharing the details. Could you please confirm:');
+    lines.push('');
+  } else {
+    lines.push('Hey! Thanks for reaching out. Quick questions so I can give you an accurate quote:');
+    lines.push('');
+  }
 
   selected.forEach((q, idx) => {
     lines.push(`${idx + 1}. ${q.question}`);

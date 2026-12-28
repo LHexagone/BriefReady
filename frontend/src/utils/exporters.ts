@@ -6,6 +6,7 @@ import type {
   ResolvedTension,
   ScopeLockState,
 } from '../types/brief';
+import { restorePII, type PiiReplacement } from './piiMasker';
 
 export interface ProofTrailEntry {
   category: string;
@@ -92,16 +93,70 @@ export interface ExportBundleInput {
   questions: EditableQuestion[];
   resolvedTensions: Record<string, ResolvedTension>;
   scopeLock: ScopeLockState;
+  exclusions?: string[];
+  unmaskPii?: boolean;
+  piiReplacements?: PiiReplacement[];
+}
+
+export async function computeScopeLockHash(payload: {
+  title: string;
+  lockedAt: string;
+  fields: EditableBriefField[];
+  deliverables: EditableDeliverable[];
+  assumptions: string[];
+}): Promise<string> {
+  const canonical = JSON.stringify({
+    title: payload.title,
+    lockedAt: payload.lockedAt,
+    fields: payload.fields.map((f) => ({ k: f.key, v: f.value, a: f.authorship })),
+    deliverables: payload.deliverables.map((d) => ({ i: d.item, s: d.status })),
+    assumptions: payload.assumptions,
+  });
+
+  if (typeof globalThis.crypto?.subtle?.digest === 'function') {
+    const encoded = new TextEncoder().encode(canonical);
+    const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 16)
+      .toUpperCase();
+  }
+
+  // Deterministic fallback for non-WebCrypto environments
+  let h = 2166136261;
+  for (let i = 0; i < canonical.length; i++) {
+    h ^= canonical.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0').toUpperCase();
 }
 
 export function formatClientReadyMarkdown(input: ExportBundleInput): string {
-  const { data, fields, deliverables, questions, resolvedTensions, scopeLock } = input;
+  const {
+    data,
+    fields,
+    deliverables,
+    questions,
+    resolvedTensions,
+    scopeLock,
+    exclusions = [],
+    unmaskPii = false,
+    piiReplacements = [],
+  } = input;
+  const maybeRestore = (t: string) =>
+    unmaskPii && piiReplacements.length > 0 ? restorePII(t, piiReplacements) : t;
   const titleField = fields.find((f) => f.key === 'project_title');
   const docTitle =
-    titleField && titleField.value !== 'To be confirmed' ? titleField.value : 'Project Brief';
+    titleField && titleField.value !== 'To be confirmed'
+      ? maybeRestore(titleField.value)
+      : 'Project Brief';
   const statusLabel = scopeLock.locked
-    ? `Scope-Locked (${scopeLock.lockedAt ?? 'Locked'})`
+    ? `Scope-Locked (${scopeLock.lockedAt ?? 'Locked'}${scopeLock.lockHash ? ` · Hash ${scopeLock.lockHash}` : ''})`
     : 'Draft — Pending Scope Lock';
+
+  let sectionIdx = 0;
+  const nextNum = () => ++sectionIdx;
 
   const lines: string[] = [
     `# ${docTitle}`,
@@ -109,48 +164,56 @@ export function formatClientReadyMarkdown(input: ExportBundleInput): string {
     '',
     '---',
     '',
-    '## 1. Structured Project Brief',
+    `## ${nextNum()}. Structured Project Brief`,
     '',
   ];
 
   for (const field of fields) {
     lines.push(`### ${field.label} [${field.authorship}]`);
-    lines.push(field.value);
+    lines.push(maybeRestore(field.value));
     if (field.supporting_quotes.length > 0) {
       lines.push('');
       for (const q of field.supporting_quotes) {
         const src = q.source_label ? ` — *${q.source_label}*` : '';
-        lines.push(`> "${q.quote}"${src}`);
+        lines.push(`> "${maybeRestore(q.quote)}"${src}`);
       }
     }
     if (field.builder_notes.trim()) {
       lines.push('');
-      lines.push(`*Builder Note:* ${field.builder_notes.trim()}`);
+      lines.push(`*Builder Note:* ${maybeRestore(field.builder_notes.trim())}`);
     }
     lines.push('');
   }
 
-  lines.push('## 2. Deliverables Checklist');
+  lines.push(`## ${nextNum()}. Deliverables Checklist`);
   for (const d of deliverables) {
     const marker = d.status === 'Confirmed' ? '[x]' : '[ ]';
     const tag = d.is_builder_added ? 'Builder-Added' : d.status;
-    lines.push(`- ${marker} ${d.item} (${tag})`);
+    lines.push(`- ${marker} ${maybeRestore(d.item)} (${tag})`);
   }
   lines.push('');
 
-  if (scopeLock.acknowledgedAssumptions.length > 0) {
-    lines.push('## 3. Acknowledged Open Assumptions');
-    for (const item of scopeLock.acknowledgedAssumptions) {
-      lines.push(`- ${item}`);
+  if (exclusions.length > 0) {
+    lines.push(`## ${nextNum()}. Explicit Exclusions (Out of Scope)`);
+    for (const ex of exclusions) {
+      lines.push(`- ${maybeRestore(ex)}`);
     }
     lines.push('');
   }
 
-  const openQuestions = questions.filter((q) => q.selected);
+  if (scopeLock.acknowledgedAssumptions.length > 0) {
+    lines.push(`## ${nextNum()}. Acknowledged Open Assumptions`);
+    for (const item of scopeLock.acknowledgedAssumptions) {
+      lines.push(`- ${maybeRestore(item)}`);
+    }
+    lines.push('');
+  }
+
+  const openQuestions = questions.filter((q) => q.selected && !q.resolved);
   if (openQuestions.length > 0) {
-    lines.push(`## ${scopeLock.acknowledgedAssumptions.length > 0 ? '4' : '3'}. Open Questions`);
+    lines.push(`## ${nextNum()}. Open Questions`);
     openQuestions.forEach((q, idx) => {
-      lines.push(`${idx + 1}. **[${q.priority}]** ${q.question}`);
+      lines.push(`${idx + 1}. **[${q.priority}]** ${maybeRestore(q.question)}`);
     });
     lines.push('');
   }
@@ -163,20 +226,51 @@ export function formatClientReadyMarkdown(input: ExportBundleInput): string {
     lines.push('| Category | Verified Quote | Source |');
     lines.push('| --- | --- | --- |');
     for (const entry of proof) {
-      const safeQ = entry.quote.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+      const safeQ = maybeRestore(entry.quote).replace(/\|/g, '\\|').replace(/\n/g, ' ');
       const safeS = entry.sourceLabel.replace(/\|/g, '\\|');
       lines.push(`| ${entry.category} | "${safeQ}" | ${safeS} |`);
     }
+  }
+
+  if (scopeLock.locked) {
+    lines.push(
+      '',
+      '---',
+      '',
+      `## ${nextNum()}. Scope Lock Certificate & Sign-Off`,
+      '',
+      `- **Locked Timestamp:** ${scopeLock.lockedAt ?? new Date().toISOString()}`,
+      `- **Scope Lock Hash:** \`${scopeLock.lockHash ?? 'LOCAL-LOCK'}\``,
+      '',
+      '| Role | Name | Signature | Date |',
+      '| --- | --- | --- | --- |',
+      '| Client | __________________ | __________________ | __________ |',
+      '| Builder | __________________ | __________________ | __________ |',
+    );
   }
 
   return lines.join('\n').trim();
 }
 
 export function formatClientReadyHtml(input: ExportBundleInput): string {
-  const { data, fields, deliverables, questions, resolvedTensions, scopeLock } = input;
+  const {
+    data,
+    fields,
+    deliverables,
+    questions,
+    resolvedTensions,
+    scopeLock,
+    exclusions = [],
+    unmaskPii = false,
+    piiReplacements = [],
+  } = input;
+  const maybeRestore = (t: string) =>
+    unmaskPii && piiReplacements.length > 0 ? restorePII(t, piiReplacements) : t;
   const titleField = fields.find((f) => f.key === 'project_title');
   const docTitle =
-    titleField && titleField.value !== 'To be confirmed' ? titleField.value : 'Project Brief';
+    titleField && titleField.value !== 'To be confirmed'
+      ? maybeRestore(titleField.value)
+      : 'Project Brief';
 
   const statusTone = scopeLock.locked ? 'emerald' : 'amber';
   const statusText = scopeLock.locked
@@ -184,17 +278,14 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
     : 'Draft — Pending Scope Lock';
 
   const proof = buildProofTrail(data, fields, resolvedTensions);
-  const openQuestions = questions.filter((q) => q.selected);
+  const openQuestions = questions.filter((q) => q.selected && !q.resolved);
   const resolvedList = Object.values(resolvedTensions);
   const confirmedDeliverables = deliverables.filter((d) => d.status === 'Confirmed').length;
 
-  let sectionCounter = 0;
-  const nextSectionNum = () => String(++sectionCounter).padStart(2, '0');
-
-  const sectionHeader = (title: string, meta?: string) => `
+  const sectionHeader = (num: string, title: string, meta?: string) => `
     <div class="section-head">
       <div class="section-title-group">
-        <span class="section-num">${nextSectionNum()}</span>
+        <span class="section-num">${num}</span>
         <h2>${escapeHtml(title)}</h2>
       </div>
       ${meta ? `<span class="section-meta">${escapeHtml(meta)}</span>` : ''}
@@ -243,7 +334,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
                   <span class="field-label">${escapeHtml(f.label)}</span>
                   <span class="pill pill-${tone}"><span class="pill-dot"></span>${escapeHtml(f.authorship)}</span>
                 </div>
-                <p class="field-val${isTbc ? ' is-tbc' : ''}">${escapeHtml(f.value)}</p>
+                <p class="field-val${isTbc ? ' is-tbc' : ''}">${escapeHtml(maybeRestore(f.value))}</p>
                 ${quotesHtml}
                 ${noteHtml}
               </article>
@@ -273,7 +364,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
                     : ''
                 }</span>
                 <div class="check-body">
-                  <div class="check-item">${escapeHtml(d.item)}</div>
+                  <div class="check-item">${escapeHtml(maybeRestore(d.item))}</div>
                   ${attribution}
                 </div>
                 <span class="pill pill-${tagTone}"><span class="pill-dot"></span>${escapeHtml(tag)}</span>
@@ -282,86 +373,109 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
           })
           .join('')}</div>`;
 
-  const resolvedSectionHtml =
-    resolvedList.length > 0
-      ? `<section class="doc-section">
-          ${sectionHeader('Resolved Conflicts & Decisions', `${resolvedList.length} resolved`)}
-          <div class="stack">
-            ${resolvedList
-              .map(
-                (rt) => `
-                  <article class="field-card accent-emerald">
-                    <div class="field-head">
-                      <span class="field-label">${escapeHtml(rt.title)}</span>
-                      <span class="pill pill-emerald"><span class="pill-dot"></span>Resolved</span>
-                    </div>
-                    <p class="field-val">${escapeHtml(rt.resolution_summary)}</p>
-                    ${
-                      rt.verified_quote?.quote
-                        ? `<blockquote class="quote-block">
-                            <p>&ldquo;${escapeHtml(rt.verified_quote.quote)}&rdquo;</p>
-                            ${
-                              rt.verified_quote.source_label
-                                ? `<cite class="quote-src">${escapeHtml(rt.verified_quote.source_label)}</cite>`
-                                : ''
-                            }
-                          </blockquote>`
-                        : ''
-                    }
-                  </article>
-                `,
-              )
-              .join('')}
-          </div>
-        </section>`
-      : '';
+  const orderedSections: Array<{ title: string; meta?: string; bodyHtml: string }> = [
+    {
+      title: 'Structured Project Brief',
+      meta: `${fields.length} fields`,
+      bodyHtml: fieldsHtml,
+    },
+    {
+      title: 'Deliverables Checklist',
+      meta: `${confirmedDeliverables} of ${deliverables.length} confirmed`,
+      bodyHtml: delivHtml,
+    },
+  ];
 
-  const assumptionsSectionHtml =
-    scopeLock.acknowledgedAssumptions.length > 0
-      ? `<section class="doc-section">
-          ${sectionHeader('Acknowledged Open Assumptions', `${scopeLock.acknowledgedAssumptions.length} items`)}
-          <div class="callout-amber">
-            <ul>
-              ${scopeLock.acknowledgedAssumptions
-                .map((a) => `<li>${escapeHtml(a)}</li>`)
-                .join('')}
-            </ul>
-          </div>
-        </section>`
-      : '';
+  if (exclusions.length > 0) {
+    orderedSections.push({
+      title: 'Explicit Exclusions (Out of Scope)',
+      meta: `${exclusions.length} items`,
+      bodyHtml: `<div class="callout-amber"><ul>${exclusions
+        .map((ex) => `<li>${escapeHtml(maybeRestore(ex))}</li>`)
+        .join('')}</ul></div>`,
+    });
+  }
 
-  const questionsSectionHtml =
-    openQuestions.length > 0
-      ? `<section class="doc-section">
-          ${sectionHeader('Open Questions', `${openQuestions.length} selected`)}
-          <div class="stack">
-            ${openQuestions
-              .map((q, idx) => {
-                const pTone = q.priority === 'P0' ? 'rose' : 'slate';
-                const pLabel = q.priority === 'P0' ? 'P0 • Must-Answer' : 'P1 • Good-to-Know';
-                const rTone = riskClass(q.risk_type);
-                const answerHtml = q.inline_answer?.trim()
-                  ? `<div class="answer-note"><span class="note-label">Client Answer</span><span class="note-text">${escapeHtml(q.inline_answer.trim())}</span></div>`
-                  : '';
-                return `
-                  <article class="question-card">
-                    <div class="question-top">
-                      <span class="q-index">${String(idx + 1).padStart(2, '0')}</span>
-                      <div class="question-badges">
-                        <span class="pill pill-${pTone}">${escapeHtml(pLabel)}</span>
-                        <span class="pill pill-${rTone}">${escapeHtml(q.risk_type)} Risk</span>
-                      </div>
-                    </div>
-                    <p class="question-text">${escapeHtml(q.question)}</p>
-                    ${q.reason ? `<p class="question-reason">${escapeHtml(q.reason)}</p>` : ''}
-                    ${answerHtml}
-                  </article>
-                `;
-              })
-              .join('')}
-          </div>
-        </section>`
-      : '';
+  if (resolvedList.length > 0) {
+    orderedSections.push({
+      title: 'Resolved Conflicts & Decisions',
+      meta: `${resolvedList.length} resolved`,
+      bodyHtml: `<div class="stack">
+        ${resolvedList
+          .map(
+            (rt) => `
+              <article class="field-card accent-emerald">
+                <div class="field-head">
+                  <span class="field-label">${escapeHtml(rt.title)}</span>
+                  <span class="pill pill-emerald"><span class="pill-dot"></span>Resolved</span>
+                </div>
+                <p class="field-val">${escapeHtml(maybeRestore(rt.resolution_summary))}</p>
+                ${
+                  rt.verified_quote?.quote
+                    ? `<blockquote class="quote-block">
+                        <p>&ldquo;${escapeHtml(maybeRestore(rt.verified_quote.quote))}&rdquo;</p>
+                        ${
+                          rt.verified_quote.source_label
+                            ? `<cite class="quote-src">${escapeHtml(rt.verified_quote.source_label)}</cite>`
+                            : ''
+                        }
+                      </blockquote>`
+                    : ''
+                }
+              </article>
+            `,
+          )
+          .join('')}
+      </div>`,
+    });
+  }
+
+  if (scopeLock.acknowledgedAssumptions.length > 0) {
+    orderedSections.push({
+      title: 'Acknowledged Open Assumptions',
+      meta: `${scopeLock.acknowledgedAssumptions.length} items`,
+      bodyHtml: `<div class="callout-amber">
+        <ul>
+          ${scopeLock.acknowledgedAssumptions
+            .map((a) => `<li>${escapeHtml(maybeRestore(a))}</li>`)
+            .join('')}
+        </ul>
+      </div>`,
+    });
+  }
+
+  if (openQuestions.length > 0) {
+    orderedSections.push({
+      title: 'Open Questions',
+      meta: `${openQuestions.length} selected`,
+      bodyHtml: `<div class="stack">
+        ${openQuestions
+          .map((q, idx) => {
+            const pTone = q.priority === 'P0' ? 'rose' : 'slate';
+            const pLabel = q.priority === 'P0' ? 'P0 • Must-Answer' : 'P1 • Good-to-Know';
+            const rTone = riskClass(q.risk_type);
+            const answerHtml = q.inline_answer?.trim()
+              ? `<div class="answer-note"><span class="note-label">Client Answer</span><span class="note-text">${escapeHtml(maybeRestore(q.inline_answer.trim()))}</span></div>`
+              : '';
+            return `
+              <article class="question-card">
+                <div class="question-top">
+                  <span class="q-index">${String(idx + 1).padStart(2, '0')}</span>
+                  <div class="question-badges">
+                    <span class="pill pill-${pTone}">${escapeHtml(pLabel)}</span>
+                    <span class="pill pill-${rTone}">${escapeHtml(q.risk_type)} Risk</span>
+                  </div>
+                </div>
+                <p class="question-text">${escapeHtml(maybeRestore(q.question))}</p>
+                ${q.reason ? `<p class="question-reason">${escapeHtml(maybeRestore(q.reason))}</p>` : ''}
+                ${answerHtml}
+              </article>
+            `;
+          })
+          .join('')}
+      </div>`,
+    });
+  }
 
   const proofHtml =
     proof.length === 0
@@ -381,7 +495,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
                   (e) => `
                     <tr>
                       <td><span class="cat-tag">${escapeHtml(e.category)}</span></td>
-                      <td class="quote-cell">&ldquo;${escapeHtml(e.quote)}&rdquo;</td>
+                      <td class="quote-cell">&ldquo;${escapeHtml(maybeRestore(e.quote))}&rdquo;</td>
                       <td class="src-cell">${escapeHtml(e.sourceLabel)}</td>
                     </tr>
                   `,
@@ -390,6 +504,48 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
             </tbody>
           </table>
         </div>`;
+
+  orderedSections.push({
+    title: 'Proof Trail Appendix',
+    meta: `${proof.length} verified`,
+    bodyHtml: proofHtml,
+  });
+
+  if (scopeLock.locked) {
+    orderedSections.push({
+      title: 'Scope Lock Certificate & Sign-Off',
+      meta: 'Approval Record',
+      bodyHtml: `<div class="cert-box">
+        <div class="cert-meta">
+          <span><strong>Lock Hash:</strong> <span class="cert-hash">${escapeHtml(scopeLock.lockHash ?? 'LOCAL-LOCK')}</span></span>
+          ${
+            scopeLock.lockHash && scopeLock.lockedAt
+              ? `<span><strong>Locked At:</strong> ${escapeHtml(scopeLock.lockedAt)}</span>`
+              : ''
+          }
+        </div>
+        <div class="sig-grid">
+          <div class="sig-col">
+            <div class="sig-role">Client Approval</div>
+            <div>Name / Signature / Date</div>
+          </div>
+          <div class="sig-col">
+            <div class="sig-role">Builder / Agency Confirmation</div>
+            <div>Name / Signature / Date</div>
+          </div>
+        </div>
+      </div>`,
+    });
+  }
+
+  const sectionsHtml = orderedSections
+    .map(
+      (sec, idx) => `<section class="doc-section">
+        ${sectionHeader(String(idx + 1).padStart(2, '0'), sec.title, sec.meta)}
+        ${sec.bodyHtml}
+      </section>`,
+    )
+    .join('\n');
 
   return `<!doctype html>
 <html lang="en">
@@ -1054,13 +1210,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
 
     @page {
       size: A4;
-      margin: 14mm 14mm 16mm 14mm;
-      @top-left { content: none; }
-      @top-center { content: none; }
-      @top-right { content: none; }
-      @bottom-left { content: none; }
-      @bottom-center { content: none; }
-      @bottom-right { content: none; }
+      margin: 0;
     }
 
     @media print {
@@ -1078,14 +1228,25 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
         border: none;
         border-radius: 0;
         box-shadow: none;
+        padding: 14mm 16mm;
       }
 
       .masthead {
-        padding: 22px 24px 20px;
+        padding: 0 0 18px;
+        background: transparent;
       }
 
       .content {
-        padding: 22px 0 12px;
+        padding: 20px 0 12px;
+      }
+
+      .field-card,
+      .check-row,
+      .question-card,
+      .cert-box,
+      tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
       }
 
       footer {
@@ -1096,6 +1257,52 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
       .table-wrap {
         overflow: visible;
       }
+    }
+
+    .cert-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 18px 20px;
+    }
+
+    .cert-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 16px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .cert-hash {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #065f46;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .sig-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 10px;
+    }
+
+    .sig-col {
+      border-top: 1px solid #94a3b8;
+      padding-top: 8px;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .sig-role {
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
     }
 
     @media (max-width: 600px) {
@@ -1170,24 +1377,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
     </header>
 
     <div class="content">
-      <section class="doc-section">
-        ${sectionHeader('Structured Project Brief', `${fields.length} fields`)}
-        ${fieldsHtml}
-      </section>
-
-      <section class="doc-section">
-        ${sectionHeader('Deliverables Checklist', `${confirmedDeliverables} of ${deliverables.length} confirmed`)}
-        ${delivHtml}
-      </section>
-
-      ${resolvedSectionHtml}
-      ${assumptionsSectionHtml}
-      ${questionsSectionHtml}
-
-      <section class="doc-section">
-        ${sectionHeader('Proof Trail Appendix', `${proof.length} verified`)}
-        ${proofHtml}
-      </section>
+      ${sectionsHtml}
     </div>
 
     <footer>

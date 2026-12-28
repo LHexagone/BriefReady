@@ -1,9 +1,16 @@
+export interface PiiReplacement {
+  token: string;
+  original: string;
+  kind: 'email' | 'phone' | 'name' | 'location';
+}
+
 export interface MaskResult {
   maskedText: string;
   emailCount: number;
   phoneCount: number;
   nameCount: number;
   locationCount: number;
+  replacements: PiiReplacement[];
 }
 
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
@@ -108,18 +115,21 @@ export function maskPII(input: string): MaskResult {
   let phoneCount = 0;
   let nameCount = 0;
   let locationCount = 0;
+  const replacements: PiiReplacement[] = [];
 
   let text = input;
 
   // Emails
-  text = text.replace(EMAIL_REGEX, () => {
+  text = text.replace(EMAIL_REGEX, (match) => {
     emailCount += 1;
+    replacements.push({ token: '[REDACTED EMAIL]', original: match, kind: 'email' });
     return '[REDACTED EMAIL]';
   });
 
   // Phones
-  text = text.replace(PHONE_REGEX, () => {
+  text = text.replace(PHONE_REGEX, (match) => {
     phoneCount += 1;
+    replacements.push({ token: '[REDACTED PHONE]', original: match, kind: 'phone' });
     return '[REDACTED PHONE]';
   });
 
@@ -127,18 +137,21 @@ export function maskPII(input: string): MaskResult {
   text = text.replace(STREET_ADDRESS_REGEX, (match) => {
     if (containsRedactedToken(match)) return match;
     locationCount += 1;
+    replacements.push({ token: '[REDACTED LOCATION]', original: match, kind: 'location' });
     return '[REDACTED LOCATION]';
   });
 
   text = text.replace(CITY_REGION_REGEX, (match, city: string) => {
     if (containsRedactedToken(match) || isSafePhrase(city)) return match;
     locationCount += 1;
+    replacements.push({ token: '[REDACTED LOCATION]', original: match, kind: 'location' });
     return '[REDACTED LOCATION]';
   });
 
   text = text.replace(CONTEXT_LOCATION_REGEX, (match, prefix: string, place: string) => {
     if (containsRedactedToken(place) || isSafePhrase(place)) return match;
     locationCount += 1;
+    replacements.push({ token: '[REDACTED LOCATION]', original: place, kind: 'location' });
     return `${prefix} [REDACTED LOCATION]`;
   });
 
@@ -146,26 +159,51 @@ export function maskPII(input: string): MaskResult {
   text = text.replace(HONORIFIC_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
+    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
     return `${prefix} [REDACTED NAME]`;
   });
 
   text = text.replace(GREETING_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
+    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
     return `${prefix} [REDACTED NAME]`;
   });
 
   text = text.replace(INTRO_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
+    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
     return `${prefix} [REDACTED NAME]`;
   });
 
   text = text.replace(SIGNOFF_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
+    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
     return `${prefix}[REDACTED NAME]`;
   });
 
-  return { maskedText: text, emailCount, phoneCount, nameCount, locationCount };
+  return { maskedText: text, emailCount, phoneCount, nameCount, locationCount, replacements };
+}
+
+/**
+ * Restores redacted PII tokens strictly in the browser using the in-memory replacement map
+ * produced by `maskPII`. Useful for client-ready exports without ever sending PII to the LLM.
+ */
+export function restorePII(text: string, replacements: PiiReplacement[]): string {
+  if (!text || replacements.length === 0) return text;
+  const queues: Record<string, string[]> = {};
+  for (const r of replacements) {
+    if (!queues[r.token]) queues[r.token] = [];
+    queues[r.token].push(r.original);
+  }
+  return text.replace(
+    /\[REDACTED (?:EMAIL|PHONE|NAME|LOCATION)\]/g,
+    (token) => {
+      const q = queues[token];
+      if (!q || q.length === 0) return token;
+      return q.length === 1 ? q[0] : (q.shift() ?? token);
+    },
+  );
 }

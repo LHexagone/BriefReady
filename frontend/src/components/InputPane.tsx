@@ -19,7 +19,7 @@ const MAX_TEXT_CHARS = 10000;
 const MAX_UPLOAD_CHARS = 25000;
 const MAX_FILES = 3;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.png', '.jpg', '.jpeg', '.webp'];
+const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.eml', '.png', '.jpg', '.jpeg', '.webp'];
 
 function detectThreadMode(text: string): boolean {
   const lines = text.split(/\r?\n/);
