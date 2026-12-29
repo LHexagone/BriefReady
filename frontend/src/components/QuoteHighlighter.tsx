@@ -135,7 +135,7 @@ const KIND_STYLES: Record<Exclude<HighlightKind, 'pii'>, React.CSSProperties> = 
   },
 };
 
-const PII_TOKEN_REGEX = /\[REDACTED (?:EMAIL|PHONE|NAME|LOCATION)\]/g;
+const PII_TOKEN_REGEX = /\[REDACTED (?:EMAIL|PHONE|NAME|LOCATION)(?:\s*#\d+)?\]/g;
 
 export function QuoteHighlighter({
   data,

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, FileCheck2, Link2, Mic, MicOff, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, FileCheck2, Link2, Mic, MicOff, ShieldCheck } from 'lucide-react';
+import {
+  CLIENT_PORTAL_STRINGS,
+  PORTAL_LOCALES,
+  type PortalLocale,
+} from '../data/clientPortalStrings';
 import { useVoiceDictation, VOICE_LANGUAGES } from '../hooks/useVoiceDictation';
+import { downloadTextFile, slugifyTitle } from '../utils/exporters/shared';
 import {
   buildReplyShareUrl,
   getShareUrlLengthStatus,
@@ -13,6 +19,8 @@ interface ClientReplyViewProps {
 }
 
 export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) {
+  const [locale, setLocale] = useState<PortalLocale>('en');
+  const t = CLIENT_PORTAL_STRINGS[locale];
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [copiedMode, setCopiedMode] = useState<'text' | 'link' | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -79,6 +87,20 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
     }
   };
 
+  const downloadReplyJson = () => {
+    const body = JSON.stringify(
+      {
+        format: 'briefready-reply-v1',
+        title: payload.title,
+        answers: answeredList,
+        approvedAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    );
+    downloadTextFile(body, `${slugifyTitle(payload.title)}-reply.json`, 'application/json');
+  };
+
   const copyReplyLink = async () => {
     const url = buildReplyShareUrl({
       title: payload.title,
@@ -87,9 +109,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
     });
     const status = getShareUrlLengthStatus(url);
     if (status.warning) {
-      setLinkWarning(
-        `Reply link is ${status.length.toLocaleString()} chars — messaging apps may truncate it. Consider using "Copy Formatted Reply" instead.`,
-      );
+      setLinkWarning(t.urlTooLongWarning);
     } else {
       setLinkWarning(null);
     }
@@ -112,14 +132,33 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
               <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-semibold">BriefReady Client Reply</p>
-              <p className="text-[11px] text-[var(--text-muted)]">Zero-DB · Direct browser link</p>
+              <p className="text-sm font-semibold">{t.replyTitle}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{t.replySubtitle}</p>
             </div>
           </div>
-          <button type="button" onClick={onBackToApp} className="btn-secondary">
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            Open Workspace
-          </button>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Portal UI language"
+              value={locale}
+              onChange={(e) => {
+                const next = e.target.value as PortalLocale;
+                setLocale(next);
+                const match = PORTAL_LOCALES.find((l) => l.code === next);
+                if (match) voice.setLanguage(match.voiceLang);
+              }}
+              className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] text-[var(--text-primary)]"
+            >
+              {PORTAL_LOCALES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={onBackToApp} className="btn-secondary">
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {t.openWorkspace}
+            </button>
+          </div>
         </div>
 
         <div className="panel space-y-4 p-5">
@@ -127,7 +166,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
             <div>
               <h1 className="text-base font-semibold text-[var(--text-primary)]">{payload.title}</h1>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Please answer the quick questions below to lock scope and finalize the timeline.
+                {t.replyIntro}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +193,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
                 }}
               >
                 <ShieldCheck className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-                No login required
+                {t.noLoginBadge}
               </span>
             </div>
           </div>
@@ -192,7 +231,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
                       ) : (
                         <Mic className="h-3 w-3" style={{ color: 'var(--accent-info)' }} strokeWidth={1.75} />
                       )}
-                      {voice.isListening && activeVoiceId === q.id ? 'Stop' : 'Speak'}
+                      {voice.isListening && activeVoiceId === q.id ? t.stop : t.speak}
                     </button>
                   )}
                 </div>
@@ -207,7 +246,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
                   onChange={(e) =>
                     setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                   }
-                  placeholder="Type your answer here…"
+                  placeholder={t.answerPlaceholder}
                   className="input-field w-full p-2.5 text-xs"
                 />
               </div>
@@ -225,13 +264,23 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
                 {copyError ?? linkWarning}
               </p>
             )}
+            {linkWarning && (
+              <button
+                type="button"
+                onClick={downloadReplyJson}
+                className="btn-secondary"
+              >
+                <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t.downloadReplyFile}
+              </button>
+            )}
             <button type="button" onClick={() => void copyFormatted()} className="btn-secondary">
               {copiedMode === 'text' ? (
                 <Check className="h-3.5 w-3.5 text-[#6fa889]" strokeWidth={2} />
               ) : (
                 <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
-              {copiedMode === 'text' ? 'Copied reply text' : 'Copy Formatted Reply'}
+              {copiedMode === 'text' ? t.copiedReplyText : t.copyFormattedReply}
             </button>
             <button
               type="button"
@@ -244,7 +293,7 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
               ) : (
                 <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
-              {copiedMode === 'link' ? 'Copied reply link' : 'Copy Reply Link (#reply=)'}
+              {copiedMode === 'link' ? t.copiedReplyLink : t.copyReplyLink}
             </button>
           </div>
         </div>

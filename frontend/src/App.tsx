@@ -73,6 +73,7 @@ import {
   formatCodingAgentSpec,
   formatDeliverablesCsv,
   formatGitHubIssuesScript,
+  formatGitHubLinearMarkdown,
   formatJiraLinearCsv,
   formatMilestonesIcs,
   getExportFileBaseName,
@@ -198,6 +199,9 @@ export default function App() {
   const [hasExported, setHasExported] = useState(false);
   const [unmaskOnExport, setUnmaskOnExport] = useState(false);
   const [exclusions, setExclusions] = useState<string[]>([]);
+  const [resolvedVagueTerms, setResolvedVagueTerms] = useState<
+    Record<string, import('./types/brief').VagueTermResolution>
+  >({});
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       return localStorage.getItem('briefready_theme') === 'light' ? 'light' : 'dark';
@@ -879,12 +883,13 @@ export default function App() {
       deliverables,
       questions,
       resolvedTensions,
+      resolvedVagueTerms,
       scopeLock,
       exclusions,
       unmaskPii: unmaskOnExport,
       piiReplacements,
     }),
-    [result, briefFields, deliverables, questions, resolvedTensions, scopeLock, exclusions, unmaskOnExport, piiReplacements],
+    [result, briefFields, deliverables, questions, resolvedTensions, resolvedVagueTerms, scopeLock, exclusions, unmaskOnExport, piiReplacements],
   );
 
   const getSlug = () => getExportFileBaseName(briefFields);
@@ -1112,6 +1117,8 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         currentStep={currentStep}
+        reviewIssuesCount={openTensionsCount + vagueTermsCount}
+        openP0Count={openP0Count}
         localHistoryEnabled={localHistoryEnabled}
         snapshots={snapshots}
         canSaveSnapshot={result !== null}
@@ -1123,6 +1130,7 @@ export default function App() {
         }}
         onToggleLocalHistory={handleToggleLocalHistory}
         onSaveSnapshot={handleSaveSnapshot}
+        onBuildCurrentWorkspace={buildWorkspacePayload}
         onResumeSnapshot={handleResumeSnapshot}
         onDeleteSnapshot={handleDeleteSnapshot}
         onClearAllHistory={handleClearAllHistory}
@@ -1232,6 +1240,7 @@ export default function App() {
               onAnalyze={() => void runAnalysis(rawText, files)}
               onRestoreWorkspace={handleRestoreWorkspace}
               onOpenHashVerifier={() => setHashVerifierOpen(true)}
+              onOpenScopeCreep={() => setScopeCreepOpen(true)}
             />
           ) : (
             <div className="space-y-4">
@@ -1275,7 +1284,15 @@ export default function App() {
                     exclusions,
                     assumptions: scopeLock.acknowledgedAssumptions,
                   });
-                  void copyText(url, 'Copied dual-party Client Sign-Off link (#approve=z.)');
+                  const approveStatus = getShareUrlLengthStatus(url);
+                  if (approveStatus.warning) {
+                    void copyText(
+                      url,
+                      `Copied link (${approveStatus.length} chars — long URL, consider Encrypted Backup .enc)`,
+                    );
+                  } else {
+                    void copyText(url, 'Copied dual-party Client Sign-Off link (#approve=z.)');
+                  }
                 }}
                 onOpenHashVerifier={() => setHashVerifierOpen(true)}
               />
@@ -1584,8 +1601,49 @@ export default function App() {
                     <ResolutionDrawer
                       activeSampleId={activeSampleId}
                       tensions={result?.feasibility_tensions ?? []}
+                      vagueTerms={result?.vague_terms ?? []}
                       onAddExclusion={handleAddExclusion}
                       resolvedTensions={resolvedTensions}
+                      resolvedVagueTerms={resolvedVagueTerms}
+                      onResolveVagueTerm={(vt, definition, sendToClient) => {
+                        const provenance = sendToClient
+                          ? 'Sent to client'
+                          : 'Resolved by freelancer';
+                        setResolvedVagueTerms((prev) => ({
+                          ...prev,
+                          [vt.id]: {
+                            vague_term_id: vt.id,
+                            term: vt.term,
+                            chosen_definition: definition,
+                            provenance,
+                            resolved_at: new Date().toISOString(),
+                          },
+                        }));
+                        if (sendToClient) {
+                          setQuestions((prev) => [
+                            ...prev,
+                            {
+                              id: `q-custom-${Date.now()}`,
+                              priority: 'P0',
+                              question: `For "${vt.term}", can we agree on: ${definition}?`,
+                              reason: `Turns subjective word "${vt.term}" into a measurable target.`,
+                              risk_type: vt.risk_type,
+                              selected: true,
+                              inline_answer: '',
+                            },
+                          ]);
+                          showToast(`Added "${vt.term}" clarification to Client Questions`);
+                        } else {
+                          showToast(`Clarified "${vt.term}" (${provenance})`);
+                        }
+                      }}
+                      onClearVagueResolution={(vagueTermId) => {
+                        setResolvedVagueTerms((prev) => {
+                          const next = { ...prev };
+                          delete next[vagueTermId];
+                          return next;
+                        });
+                      }}
                       fields={briefFields}
                       questions={questions}
                       isResolving={isResolving}
@@ -1694,6 +1752,19 @@ export default function App() {
                 ),
                 filename,
                 'text/x-shellscript;charset=utf-8',
+              );
+              showToast(`Downloaded ${filename}`);
+            }}
+            onExportGitHubMarkdown={() => {
+              const filename = `${getSlug()}-issues.md`;
+              downloadTextFile(
+                formatGitHubLinearMarkdown(
+                  projectTitle,
+                  deliverables,
+                  result?.extracted_requirements ?? [],
+                ),
+                filename,
+                'text/markdown;charset=utf-8',
               );
               showToast(`Downloaded ${filename}`);
             }}

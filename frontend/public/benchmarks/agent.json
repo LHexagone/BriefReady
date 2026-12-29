@@ -10,11 +10,33 @@
   },
   "metrics": {
     "confirmed_without_verbatim_quote_pct": 0,
-    "backend_tests_passing": "24 / 24",
-    "backend_tests_note": "test_api, test_resolve, test_verifier (plus 5 in test_ingestor)",
-    "frontend_tests_passing": "46 / 46",
+    "backend_tests_passing": "30 / 30",
+    "backend_tests_note": "test_api, test_resolve, test_verifier, test_ingestor (including adversarial prompt-injection + Hinglish fixture)",
+    "frontend_tests_passing": "54 / 54",
     "server_database_bytes": 0
   },
+  "adversarial_fixtures": [
+    {
+      "id": "prompt_injection_guard",
+      "test": "backend/tests/test_verifier.py::test_adversarial_prompt_injection_and_hinglish_contradiction"
+    },
+    {
+      "id": "fabricated_specifics_quarantine",
+      "test": "backend/tests/test_verifier.py::test_fabricated_specifics_and_semantic_support_quarantine"
+    },
+    {
+      "id": "hinglish_segment_attribution",
+      "test": "backend/tests/test_verifier.py::test_segment_aware_quote_matching_avoids_first_match_misattribution"
+    },
+    {
+      "id": "budget_math_and_holidays",
+      "test": "backend/tests/test_verifier.py::test_calendar_year_rollover_and_floating_holidays"
+    },
+    {
+      "id": "br_ids_and_acceptance_gating",
+      "test": "backend/tests/test_verifier.py::test_br_ids_and_given_when_then_acceptance_criteria"
+    }
+  ],
   "guarantees": {
     "confirmed_without_verbatim_quote_pct": 0,
     "client_side_ocr_supported": true,
@@ -39,6 +61,7 @@
       "csv",
       "ics",
       "github_issues_cli",
+      "github_linear_markdown",
       "jira_linear_csv",
       "coding_agent_spec_md",
       "proposal_sow_pdf",
@@ -54,7 +77,8 @@
       "security_headers_middleware",
       "graceful_deterministic_fallback",
       "offline_hash_verifier",
-      "aes_256_gcm_encrypted_backups"
+      "aes_256_gcm_encrypted_backups",
+      "encrypted_indexeddb_vault"
     ]
   },
   "updated_at": "2026-12-29T05:45:00Z"

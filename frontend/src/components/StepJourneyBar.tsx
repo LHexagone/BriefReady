@@ -3,6 +3,8 @@ import { Check, ChevronRight } from 'lucide-react';
 interface StepJourneyBarProps {
   currentStep: 1 | 2 | 3 | 4;
   hasResult?: boolean;
+  reviewIssuesCount?: number;
+  openP0Count?: number;
   onSelectStep?: (step: 1 | 2 | 3 | 4) => void;
   compact?: boolean;
 }
@@ -17,6 +19,8 @@ const STEPS: { id: 1 | 2 | 3 | 4; label: string }[] = [
 export function StepJourneyBar({
   currentStep,
   hasResult = false,
+  reviewIssuesCount = 0,
+  openP0Count = 0,
   onSelectStep,
   compact = false,
 }: StepJourneyBarProps) {
@@ -61,6 +65,28 @@ export function StepJourneyBar({
                 )}
               </span>
               <span>{step.label}</span>
+              {hasResult && step.id === 2 && reviewIssuesCount > 0 && (
+                <span
+                  className="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--tint-warning)',
+                    color: 'var(--accent-warning)',
+                  }}
+                >
+                  {reviewIssuesCount}
+                </span>
+              )}
+              {hasResult && step.id === 3 && openP0Count > 0 && (
+                <span
+                  className="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--tint-danger)',
+                    color: 'var(--accent-danger)',
+                  }}
+                >
+                  {openP0Count} P0
+                </span>
+              )}
             </>
           );
 
@@ -113,7 +139,8 @@ export function StepJourneyBar({
               )}
               {idx < STEPS.length - 1 && (
                 <ChevronRight
-                  className="h-3 w-3 shrink-0 text-[#363c4d]"
+                  className="h-3 w-3 shrink-0"
+                  style={{ color: isDone ? 'var(--accent-success)' : 'var(--border-strong)' }}
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />

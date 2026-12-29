@@ -16,6 +16,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
     deliverables,
     questions,
     resolvedTensions,
+    resolvedVagueTerms = {},
     scopeLock,
     exclusions = [],
     unmaskPii = false,
@@ -145,6 +146,27 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
       bodyHtml: `<div class="callout-amber"><ul>${exclusions
         .map((ex) => `<li>${escapeHtml(maybeRestore(ex))}</li>`)
         .join('')}</ul></div>`,
+    });
+  }
+
+  const vagueResolutions = Object.values(resolvedVagueTerms);
+  if (vagueResolutions.length > 0) {
+    orderedSections.push({
+      title: 'Clarified Vague Terms (Provenance Log)',
+      meta: `${vagueResolutions.length} clarified`,
+      bodyHtml: `<p class="empty-note" style="margin-bottom:8px;">Post-review clarifications recorded separately from original verbatim client quotes.</p><div class="stack">${vagueResolutions
+        .map(
+          (vr) => `
+            <article class="field-card accent-violet">
+              <div class="field-head">
+                <span class="field-label">&ldquo;${escapeHtml(maybeRestore(vr.term))}&rdquo;</span>
+                <span class="pill pill-violet"><span class="pill-dot"></span>${escapeHtml(vr.provenance)}</span>
+              </div>
+              <p class="field-val">${escapeHtml(maybeRestore(vr.chosen_definition))}</p>
+            </article>
+          `,
+        )
+        .join('')}</div>`,
     });
   }
 

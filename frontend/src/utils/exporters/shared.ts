@@ -5,6 +5,7 @@ import type {
   EditableQuestion,
   ResolvedTension,
   ScopeLockState,
+  VagueTermResolution,
 } from '../../types/brief';
 import { restorePII, type PiiReplacement } from '../piiMasker';
 
@@ -20,6 +21,7 @@ export interface ExportBundleInput {
   deliverables: EditableDeliverable[];
   questions: EditableQuestion[];
   resolvedTensions: Record<string, ResolvedTension>;
+  resolvedVagueTerms?: Record<string, VagueTermResolution>;
   scopeLock: ScopeLockState;
   exclusions?: string[];
   unmaskPii?: boolean;

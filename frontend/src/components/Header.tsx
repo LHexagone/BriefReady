@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
-import type { WorkspaceSnapshot } from '../types/brief';
+import type { PersistedWorkspace, WorkspaceSnapshot } from '../types/brief';
 import { HistoryDrawer } from './HistoryDrawer';
 import { StepJourneyBar } from './StepJourneyBar';
 
@@ -12,6 +12,8 @@ interface HeaderProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   currentStep: 1 | 2 | 3 | 4;
+  reviewIssuesCount?: number;
+  openP0Count?: number;
   localHistoryEnabled: boolean;
   snapshots: WorkspaceSnapshot[];
   canSaveSnapshot: boolean;
@@ -24,6 +26,7 @@ interface HeaderProps {
   onDeleteSnapshot: (id: string) => void;
   onClearAllHistory: () => void;
   onImportBackup?: (file: File) => void;
+  onBuildCurrentWorkspace?: () => PersistedWorkspace | null;
   onToggleMode: () => void;
 }
 
@@ -34,6 +37,8 @@ export function Header({
   theme = 'dark',
   onToggleTheme,
   currentStep,
+  reviewIssuesCount = 0,
+  openP0Count = 0,
   localHistoryEnabled,
   snapshots,
   canSaveSnapshot,
@@ -46,6 +51,7 @@ export function Header({
   onDeleteSnapshot,
   onClearAllHistory,
   onImportBackup,
+  onBuildCurrentWorkspace,
   onToggleMode,
 }: HeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -187,6 +193,7 @@ export function Header({
                 onDeleteSnapshot={onDeleteSnapshot}
                 onClearAll={onClearAllHistory}
                 onImportBackup={onImportBackup}
+                onBuildCurrentWorkspace={onBuildCurrentWorkspace}
               />
             </div>
 
@@ -240,6 +247,8 @@ export function Header({
           <StepJourneyBar
             currentStep={currentStep}
             hasResult={hasResult}
+            reviewIssuesCount={reviewIssuesCount}
+            openP0Count={openP0Count}
             onSelectStep={onSelectStep}
             compact
           />

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Eye,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -96,6 +97,7 @@ interface InputPaneProps {
   onAnalyze: () => void;
   onRestoreWorkspace?: (workspace: PersistedWorkspace) => void;
   onOpenHashVerifier?: () => void;
+  onOpenScopeCreep?: () => void;
 }
 
 export function InputPane({
@@ -112,6 +114,7 @@ export function InputPane({
   onAnalyze,
   onRestoreWorkspace,
   onOpenHashVerifier,
+  onOpenScopeCreep,
 }: InputPaneProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,6 +125,8 @@ export function InputPane({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [analysisStep, setAnalysisStep] = useState(0);
   const [showPayloadPreview, setShowPayloadPreview] = useState(false);
+  const [showSamplePreview, setShowSamplePreview] = useState(false);
+  const [previewLightMode, setPreviewLightMode] = useState(false);
   const [samplePickerOpen, setSamplePickerOpen] = useState(false);
   const [sampleCategory, setSampleCategory] = useState<'all' | SampleCategory>('all');
   const samplePickerRef = useRef<HTMLDivElement | null>(null);
@@ -265,7 +270,7 @@ export function InputPane({
       {/* Hero heading */}
       <div className="mb-6 text-center sm:mb-7">
         <div className="inline-flex flex-wrap items-center justify-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-[#e2e6ec] sm:text-[28px]">
+          <h1 className="heading-display text-2xl font-semibold text-[#e2e6ec] sm:text-[28px]">
             Turn messy client threads into verified briefs
           </h1>
           {isMultiMode && (
@@ -304,7 +309,7 @@ export function InputPane({
           setDragActive(false);
           addFiles(e.dataTransfer.files);
         }}
-        className="panel relative overflow-hidden transition"
+        className="panel relative overflow-visible transition"
         style={{
           borderColor: dragActive ? 'var(--accent-info)' : undefined,
         }}
@@ -328,9 +333,12 @@ export function InputPane({
         )}
 
         {/* Top bar: Featured quick-picks + Categorized Sample Picker */}
-        <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5" ref={samplePickerRef}>
-            <span className="mr-1 text-[11px] font-medium text-[var(--text-muted)]">Try a sample:</span>
+        <div
+          ref={samplePickerRef}
+          className="relative flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5"
+        >
+          <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <span className="mr-1 shrink-0 text-[11px] font-medium text-[var(--text-muted)]">Try a sample:</span>
             {featuredSamples.map((sample) => {
               const isActive = activeSampleId === sample.id;
               return (
@@ -350,7 +358,7 @@ export function InputPane({
               );
             })}
 
-            <div className="relative">
+            <div>
               <button
                 type="button"
                 aria-expanded={samplePickerOpen}
@@ -388,7 +396,7 @@ export function InputPane({
                 <div
                   role="dialog"
                   aria-label="Sample briefs library"
-                  className="animate-fade-in absolute left-0 top-[34px] z-30 w-[min(92vw,560px)] rounded-[12px] border border-[#363c4d] bg-[#14171e] p-3 shadow-2xl"
+                  className="animate-fade-in absolute left-4 right-4 top-[44px] z-30 rounded-[12px] border border-[#363c4d] bg-[#14171e] p-3 shadow-2xl sm:right-auto sm:w-[min(calc(100%-2rem),560px)]"
                 >
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] pb-2">
                     <div className="flex flex-wrap items-center gap-1">
@@ -427,7 +435,7 @@ export function InputPane({
                     </button>
                   </div>
 
-                  <div className="grid max-h-[320px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+                  <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
                     {filteredSamples.map((sample) => {
                       const isActive = activeSampleId === sample.id;
                       return (
@@ -484,7 +492,10 @@ export function InputPane({
             )}
           </div>
 
-          <span className="hidden items-center gap-1.5 text-[11px] text-[var(--text-muted)] lg:inline-flex">
+          <span
+            title="Client-side PII masking guards emails, phone numbers, names, and locations locally before any AI call"
+            className="hidden cursor-help items-center gap-1.5 text-[11px] text-[var(--text-muted)] lg:inline-flex"
+          >
             <ShieldCheck
               className="h-3.5 w-3.5"
               strokeWidth={1.75}
@@ -718,7 +729,7 @@ export function InputPane({
         )}
 
         {/* Footer toolbar */}
-        <div className="flex flex-col gap-3 border-t border-[#242834] bg-[#1a1d25]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-b-[14px] border-t border-[#242834] bg-[#1a1d25]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <button
               type="button"
@@ -795,24 +806,33 @@ export function InputPane({
             </span>
 
             {maskEnabled && totalMasked > 0 && (
-              <span
-                title={`Redacted: ${maskBreakdown}`}
-                className="inline-flex h-[22px] items-center rounded-full border px-2 font-mono text-[11px] font-medium tabular-nums"
+              <button
+                type="button"
+                onClick={() => setShowPayloadPreview((v) => !v)}
+                title={`Click to preview exact AI payload. Redacted: ${maskBreakdown}`}
+                className="inline-flex h-[22px] items-center gap-1 rounded-full border px-2 font-mono text-[11px] font-medium tabular-nums transition hover:brightness-110"
                 style={{
                   color: 'var(--accent-info)',
                   borderColor: 'rgba(122, 151, 191, 0.4)',
                   backgroundColor: 'var(--tint-info)',
                 }}
               >
-                {totalMasked} hidden ({maskBreakdown})
-              </span>
+                <Eye className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                Detected &amp; masked: {maskBreakdown}
+              </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 sm:shrink-0">
-            <span className="hidden font-mono text-[10px] text-[var(--text-muted)] md:inline">
-              Ctrl+Enter
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+            {isEmpty && !isLoading ? (
+              <span className="text-[11px] text-[var(--text-muted)]">
+                Paste a message or pick a sample above
+              </span>
+            ) : (
+              <span className="hidden font-mono text-[10px] text-[var(--text-muted)] md:inline">
+                Ctrl+Enter to review
+              </span>
+            )}
             <button
               type="button"
               onClick={onAnalyze}
@@ -841,7 +861,7 @@ export function InputPane({
       </div>
 
       {/* Subtle offline workspace tools strip */}
-      {(onRestoreWorkspace || onOpenHashVerifier) && (
+      {(onRestoreWorkspace || onOpenHashVerifier || onOpenScopeCreep) && (
         <div className="mt-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
             <span className="text-[11px] text-[var(--text-muted)]">Offline tools:</span>
@@ -895,6 +915,16 @@ export function InputPane({
               >
                 <ShieldCheck className="h-3 w-3" style={{ color: 'var(--accent-success)' }} strokeWidth={1.75} aria-hidden="true" />
                 Verify Brief Hash
+              </button>
+            )}
+            {onOpenScopeCreep && (
+              <button
+                type="button"
+                onClick={onOpenScopeCreep}
+                className="btn-secondary h-[30px] px-3 text-[11px]"
+              >
+                <MessageSquareText className="h-3 w-3" style={{ color: 'var(--accent-warning)' }} strokeWidth={1.75} aria-hidden="true" />
+                Compare New Message
               </button>
             )}
           </div>
@@ -962,6 +992,132 @@ export function InputPane({
           )}
         </div>
       )}
+
+      {/* Collapsible below-the-fold sample verified brief preview */}
+      <div className="mt-5 text-center">
+        <button
+          type="button"
+          aria-expanded={showSamplePreview}
+          onClick={() => setShowSamplePreview((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-3.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+        >
+          <span>Peek at a sample verified brief</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${showSamplePreview ? 'rotate-180' : ''}`}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </button>
+
+        {showSamplePreview && (
+          <div
+            className="animate-fade-in panel mx-auto mt-3 max-w-2xl space-y-3 p-4 text-left transition-colors"
+            style={
+              previewLightMode
+                ? {
+                    backgroundColor: '#f7f8fb',
+                    borderColor: '#cbd2e1',
+                    color: '#15192c',
+                  }
+                : undefined
+            }
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
+                  style={{
+                    borderColor: 'var(--border-success)',
+                    backgroundColor: 'var(--tint-success)',
+                    color: 'var(--accent-success)',
+                  }}
+                >
+                  Readiness 84/100
+                </span>
+                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  0% silent guesses
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewLightMode((v) => !v)}
+                  className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)]"
+                >
+                  {previewLightMode ? 'Dark Preview' : 'Client Light Preview'}
+                </button>
+              </div>
+              {featuredSamples[0] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectSample(featuredSamples[0].id, featuredSamples[0].text);
+                    setShowSamplePreview(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="btn-primary h-[28px] px-3 text-[11px]"
+                >
+                  Try this sample
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid gap-2.5 text-xs sm:grid-cols-2">
+              <div className="card space-y-1 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-semibold text-[#7a97bf]">BR-001 · Confirmed</span>
+                  <span className="font-mono text-[9px] text-[var(--text-muted)]">[14, 52]</span>
+                </div>
+                <p className="font-medium text-[var(--text-primary)]">5-page marketing website</p>
+                <p className="border-l-2 border-[#7a97bf]/60 pl-2 italic text-[11px] text-[var(--text-secondary)]">
+                  &ldquo;need a clean 5-page site with contact form&rdquo;
+                </p>
+              </div>
+
+              <div className="card space-y-1.5 p-3">
+                <span className="font-mono text-[10px] font-semibold" style={{ color: 'var(--accent-warning)' }}>
+                  Vague Wording Flagged
+                </span>
+                <p className="text-[11px] text-[var(--text-primary)]">
+                  &ldquo;modern &amp; fast&rdquo; — pick a measurable target:
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  <span className="rounded-full border border-[#363c4d] bg-[#0e1015] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                    Under 2s LCP
+                  </span>
+                  <span className="rounded-full border border-[#363c4d] bg-[#0e1015] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                    Mobile-first responsive
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[11px]">
+              <span className="text-[var(--text-secondary)]">
+                <strong className="text-[var(--text-primary)]">Timeline:</strong>{' '}
+                To be confirmed (not stated in source message)
+              </span>
+              <span className="font-mono text-[9px] uppercase text-[var(--text-muted)]">
+                No silent guess
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[10px] sm:grid-cols-3">
+              <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2">
+                <strong className="block text-[var(--text-primary)]">Verbatim Quotes</strong>
+                <span className="text-[var(--text-muted)]">Exact [start, end] offsets</span>
+              </div>
+              <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2">
+                <strong className="block text-[var(--text-primary)]">No Silent Guesses</strong>
+                <span className="text-[var(--text-muted)]">Unstated stays TBC</span>
+              </div>
+              <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2">
+                <strong className="block text-[var(--text-primary)]">Zero-DB Privacy</strong>
+                <span className="text-[var(--text-muted)]">PII masked locally</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Subtle footer note */}
       <p className="mt-3 text-center text-[11px] text-[var(--text-muted)]">

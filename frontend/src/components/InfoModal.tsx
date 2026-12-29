@@ -22,8 +22,8 @@ interface AgentBenchmarkManifest {
 
 const FALLBACK_METRICS = [
   { label: 'Claims confirmed without verbatim quote', value: '0%', tone: 'var(--accent-success)' },
-  { label: 'Backend unit & API tests passing', value: '24 / 24', tone: 'var(--accent-info)' },
-  { label: 'Frontend Vitest tests passing', value: '46 / 46', tone: 'var(--accent-info)' },
+  { label: 'Backend unit & API tests passing', value: '30 / 30', tone: 'var(--accent-info)' },
+  { label: 'Frontend Vitest tests passing', value: '54 / 54', tone: 'var(--accent-info)' },
   { label: 'Server-side database storage', value: '0 bytes', tone: 'var(--accent-success)' },
 ];
 
@@ -144,12 +144,12 @@ export function InfoModal({ open, initialTab = 'comparison', onClose }: InfoModa
         },
         {
           label: 'Backend unit & API tests passing',
-          value: manifest.metrics.backend_tests_passing ?? '24 / 24',
+          value: manifest.metrics.backend_tests_passing ?? '30 / 30',
           tone: 'var(--accent-info)',
         },
         {
           label: 'Frontend Vitest tests passing',
-          value: manifest.metrics.frontend_tests_passing ?? '46 / 46',
+          value: manifest.metrics.frontend_tests_passing ?? '54 / 54',
           tone: 'var(--accent-info)',
         },
         {
@@ -203,6 +203,60 @@ export function InfoModal({ open, initialTab = 'comparison', onClose }: InfoModa
     >
       {tab === 'comparison' && (
         <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="card space-y-1.5 p-3">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Raw Client Message
+              </span>
+              <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+                &ldquo;Build a{' '}
+                <span
+                  className="rounded px-1 py-0.5 font-medium"
+                  style={{ backgroundColor: 'var(--tint-warning)', color: 'var(--accent-warning)' }}
+                >
+                  modern
+                </span>{' '}
+                website{' '}
+                <span
+                  className="rounded px-1 py-0.5 font-medium"
+                  style={{ backgroundColor: 'var(--tint-warning)', color: 'var(--accent-warning)' }}
+                >
+                  quickly
+                </span>
+                .&rdquo;
+              </p>
+            </div>
+            <div className="card space-y-1.5 p-3">
+              <span
+                className="font-mono text-[10px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--accent-success)' }}
+              >
+                BriefReady Output
+              </span>
+              <div className="flex flex-wrap gap-1.5 text-[10px] font-medium">
+                <span
+                  className="rounded-full border px-2 py-0.5"
+                  style={{
+                    borderColor: 'var(--border-warning)',
+                    backgroundColor: 'var(--tint-warning)',
+                    color: 'var(--accent-warning)',
+                  }}
+                >
+                  Pages: To be confirmed
+                </span>
+                <span
+                  className="rounded-full border px-2 py-0.5"
+                  style={{
+                    borderColor: 'var(--border-warning)',
+                    backgroundColor: 'var(--tint-warning)',
+                    color: 'var(--accent-warning)',
+                  }}
+                >
+                  Deadline: To be confirmed
+                </span>
+              </div>
+            </div>
+          </div>
           <p>
             Comparing a standard AI chatbot against BriefReady on{' '}
             <strong className="text-[var(--text-primary)]">&ldquo;Build a modern website quickly.&rdquo;</strong>

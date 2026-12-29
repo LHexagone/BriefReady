@@ -12,6 +12,7 @@ export function formatClientReadyMarkdown(input: ExportBundleInput): string {
     deliverables,
     questions,
     resolvedTensions,
+    resolvedVagueTerms = {},
     scopeLock,
     exclusions = [],
     unmaskPii = false,
@@ -69,6 +70,17 @@ export function formatClientReadyMarkdown(input: ExportBundleInput): string {
     lines.push(`## ${nextNum()}. Explicit Exclusions (Out of Scope)`);
     for (const ex of exclusions) {
       lines.push(`- ${maybeRestore(ex)}`);
+    }
+    lines.push('');
+  }
+
+  const vagueResolutions = Object.values(resolvedVagueTerms);
+  if (vagueResolutions.length > 0) {
+    lines.push(`## ${nextNum()}. Clarified Vague Terms (Provenance Log)`);
+    lines.push('_Post-review clarifications recorded separately from original verbatim client quotes._');
+    lines.push('');
+    for (const vr of vagueResolutions) {
+      lines.push(`- **"${maybeRestore(vr.term)}"** → ${maybeRestore(vr.chosen_definition)} _(${vr.provenance})_`);
     }
     lines.push('');
   }

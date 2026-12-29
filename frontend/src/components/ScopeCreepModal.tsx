@@ -6,16 +6,17 @@ import {
   CheckCircle2,
   Copy,
   FileDown,
+  Lock,
   ShieldAlert,
   Upload,
 } from 'lucide-react';
 import type {
   EditableBriefField,
   EditableDeliverable,
-  PersistedWorkspace,
   ScopeLockState,
 } from '../types/brief';
-import { exportChangeOrderPdf, parseWorkspaceJson } from '../utils/exporters';
+import { restoreWorkspaceFromText } from '../utils/backupRestore';
+import { exportChangeOrderPdf } from '../utils/exporters';
 import {
   analyzeScopeCreepMessage,
   buildPolitePushbackMessage,
@@ -50,6 +51,9 @@ export function ScopeCreepModal({
   const [costDelta, setCostDelta] = useState('');
   const [timelineDelta, setTimelineDelta] = useState('');
   const [copied, setCopied] = useState(false);
+  const [pendingEncryptedRaw, setPendingEncryptedRaw] = useState<string | null>(null);
+  const [baselinePassphrase, setBaselinePassphrase] = useState('');
+  const [baselineError, setBaselineError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -92,15 +96,7 @@ export function ScopeCreepModal({
     [analysis, activeTitle, activeHash, tone],
   );
 
-  const handleLoadBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const raw = await file.text();
-    const parsed = parseWorkspaceJson<PersistedWorkspace>(raw);
-    if (!parsed) {
-      onNotify?.('Invalid .briefready.json baseline file');
-      return;
-    }
+  const applyLoadedBaseline = (parsed: import('../types/brief').PersistedWorkspace, wasEncrypted: boolean) => {
     const titleVal =
       parsed.briefFields?.find((f) => f.key === 'project_title')?.value?.trim() || projectTitle;
     setLoadedBaseline({
@@ -110,9 +106,35 @@ export function ScopeCreepModal({
       exclusions: parsed.exclusions ?? [],
       fields: parsed.briefFields ?? [],
     });
-    onNotify?.(`Loaded baseline "${titleVal}" from file`);
-    e.target.value = '';
+    setPendingEncryptedRaw(null);
+    setBaselinePassphrase('');
+    setBaselineError(null);
+    onNotify?.(
+      `Loaded ${wasEncrypted ? 'encrypted ' : ''}baseline "${titleVal}" from file`,
+    );
   };
+
+  const handleLoadBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await file.text();
+    const res = await restoreWorkspaceFromText(raw);
+    if (res.ok) {
+      applyLoadedBaseline(res.workspace, res.wasEncrypted);
+    } else if (res.needsPassphrase) {
+      setPendingEncryptedRaw(raw);
+      setBaselinePassphrase('');
+      setBaselineError(null);
+    } else {
+      setPendingEncryptedRaw(null);
+      setBaselineError(res.error);
+      onNotify?.(res.error);
+    }
+  };
+
+  const hasBaseline =
+    Boolean(loadedBaseline) || activeDeliverables.length > 0 || activeFields.length > 0;
 
   const handleCopyPushback = async () => {
     if (!pushback) return;
@@ -167,14 +189,55 @@ export function ScopeCreepModal({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="text-[var(--text-secondary)]">
-          Paste any new mid-project WhatsApp/email message below:
+          {hasBaseline
+            ? 'Paste any new mid-project WhatsApp/email message below:'
+            : 'Load a saved .briefready.json or .briefready.enc baseline to compare a new message:'}
         </span>
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent-info)] hover:text-[var(--text-primary)]">
           <Upload className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-          {loadedBaseline ? 'Switch v1 .json' : 'Load saved v1 .briefready.json'}
-          <input type="file" accept=".json" onChange={(e) => void handleLoadBackup(e)} className="sr-only" />
+          {loadedBaseline ? 'Switch v1 .json / .enc' : 'Load saved v1 .json / .enc'}
+          <input type="file" accept=".json,.enc" onChange={(e) => void handleLoadBackup(e)} className="sr-only" />
         </label>
       </div>
+
+      {pendingEncryptedRaw && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const res = await restoreWorkspaceFromText(pendingEncryptedRaw, baselinePassphrase);
+            if (res.ok) {
+              applyLoadedBaseline(res.workspace, res.wasEncrypted);
+            } else {
+              setBaselineError(res.error);
+            }
+          }}
+          className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--border-warning)] bg-[var(--tint-warning)] px-3 py-2 text-xs"
+        >
+          <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-warning)' }} aria-hidden="true" />
+          <input
+            type="password"
+            autoFocus
+            required
+            value={baselinePassphrase}
+            onChange={(e) => {
+              setBaselinePassphrase(e.target.value);
+              setBaselineError(null);
+            }}
+            placeholder="Enter .enc baseline passphrase…"
+            aria-label="Encrypted baseline passphrase"
+            className="input-field min-w-[160px] flex-1 px-2.5 py-1 text-xs"
+          />
+          <button type="submit" className="btn-primary h-[28px] px-3 text-[11px]">
+            Decrypt &amp; Load Baseline
+          </button>
+        </form>
+      )}
+
+      {baselineError && (
+        <p role="alert" className="text-xs" style={{ color: 'var(--accent-danger)' }}>
+          {baselineError}
+        </p>
+      )}
 
       <textarea
         rows={4}

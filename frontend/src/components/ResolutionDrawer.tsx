@@ -16,12 +16,22 @@ import type {
   ResolutionDiff,
   ResolvedTension,
   ScopeCreepAlert,
+  VagueTerm,
+  VagueTermResolution,
 } from '../types/brief';
+
+const FALLBACK_VAGUE_CHOICES = [
+  'Define concrete SLA / metric',
+  'Agree on reference example',
+  'Limit to standard v1 baseline',
+];
 
 interface ResolutionDrawerProps {
   activeSampleId: string | null;
   tensions: FeasibilityTension[];
+  vagueTerms?: VagueTerm[];
   resolvedTensions: Record<string, ResolvedTension>;
+  resolvedVagueTerms?: Record<string, VagueTermResolution>;
   fields: EditableBriefField[];
   questions: EditableQuestion[];
   isResolving: boolean;
@@ -32,6 +42,8 @@ interface ResolutionDrawerProps {
   onAcceptDeliverable: (pd: PromotedDeliverable) => void;
   onRejectItem: (kind: 'tension' | 'field' | 'deliverable', id: string) => void;
   onAddExclusion?: (clause: string) => void;
+  onResolveVagueTerm?: (vt: VagueTerm, definition: string, sendToClient: boolean) => void;
+  onClearVagueResolution?: (vagueTermId: string) => void;
   onAcceptAll: () => void;
   onClearDiff: () => void;
 }
@@ -39,7 +51,9 @@ interface ResolutionDrawerProps {
 export function ResolutionDrawer({
   activeSampleId,
   tensions,
+  vagueTerms = [],
   resolvedTensions,
+  resolvedVagueTerms = {},
   fields,
   questions,
   isResolving,
@@ -50,10 +64,17 @@ export function ResolutionDrawer({
   onAcceptDeliverable,
   onRejectItem,
   onAddExclusion,
+  onResolveVagueTerm,
+  onClearVagueResolution,
   onAcceptAll,
   onClearDiff,
 }: ResolutionDrawerProps) {
   const [replyText, setReplyText] = useState('');
+  const [expandedVagueId, setExpandedVagueId] = useState<string | null>(
+    vagueTerms[0]?.id ?? null,
+  );
+  const [customVagueInput, setCustomVagueInput] = useState<Record<string, string>>({});
+  const [sendToClientMap, setSendToClientMap] = useState<Record<string, boolean>>({});
 
   const openTensions = tensions.filter((t) => !resolvedTensions[t.id]);
   const tbcFields = fields.filter((f) => f.authorship === 'To be confirmed');
@@ -134,6 +155,140 @@ export function ResolutionDrawer({
               </div>
             )}
           </div>
+
+          {/* Inline Vague-Word Resolution Chips */}
+          {vagueTerms.length > 0 && onResolveVagueTerm && (
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                Clarify Vague Wording ({Object.keys(resolvedVagueTerms).length}/{vagueTerms.length} resolved)
+              </h3>
+              <div className="space-y-1.5">
+                {vagueTerms.map((vt) => {
+                  const res = resolvedVagueTerms[vt.id];
+                  const isExpanded = !res && expandedVagueId === vt.id;
+                  const choices =
+                    vt.suggested_choices && vt.suggested_choices.length > 0
+                      ? vt.suggested_choices.slice(0, 3)
+                      : FALLBACK_VAGUE_CHOICES;
+                  const sendToClient = Boolean(sendToClientMap[vt.id]);
+                  const customVal = customVagueInput[vt.id] ?? '';
+
+                  if (res) {
+                    return (
+                      <div
+                        key={vt.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-xs"
+                        style={{
+                          borderColor: 'var(--border-success)',
+                          backgroundColor: 'var(--tint-success)',
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            &ldquo;{vt.term}&rdquo;
+                          </span>{' '}
+                          <span className="text-[var(--text-secondary)]">→ {res.chosen_definition}</span>
+                          <span className="ml-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
+                            {res.provenance}
+                          </span>
+                        </div>
+                        {onClearVagueResolution && (
+                          <button
+                            type="button"
+                            onClick={() => onClearVagueResolution(vt.id)}
+                            className="text-[10px] font-medium text-[var(--text-muted)] underline hover:text-[var(--text-primary)]"
+                          >
+                            Undo
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={vt.id}
+                      className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-xs"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedVagueId(isExpanded ? null : vt.id)}
+                        className="flex w-full items-center justify-between gap-2 text-left"
+                      >
+                        <span>
+                          <span className="font-semibold text-[#e2e6ec]">&ldquo;{vt.term}&rdquo;</span>{' '}
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            — {vt.clarification_note}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-[#7a97bf]">
+                          {isExpanded ? 'Hide' : 'Clarify'}
+                        </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {choices.map((choice) => (
+                              <button
+                                key={choice}
+                                type="button"
+                                onClick={() => onResolveVagueTerm(vt, choice, sendToClient)}
+                                className="rounded-full border border-[#363c4d] bg-[#14171e] px-2.5 py-1 text-[10px] font-medium text-[var(--text-primary)] transition hover:border-[#7a97bf] hover:bg-[var(--tint-info)]"
+                              >
+                                {choice}
+                              </button>
+                            ))}
+                          </div>
+
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const trimmed = customVal.trim();
+                              if (!trimmed) return;
+                              onResolveVagueTerm(vt, trimmed, sendToClient);
+                              setCustomVagueInput((prev) => ({ ...prev, [vt.id]: '' }));
+                            }}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              value={customVal}
+                              onChange={(e) =>
+                                setCustomVagueInput((prev) => ({ ...prev, [vt.id]: e.target.value }))
+                              }
+                              placeholder="Or type a measurable target…"
+                              aria-label={`Custom measurable definition for ${vt.term}`}
+                              className="input-field min-w-[160px] flex-1 px-2.5 py-1 text-[11px]"
+                            />
+                            <button type="submit" className="btn-secondary h-[26px] px-2.5 text-[10px]">
+                              Apply
+                            </button>
+                          </form>
+
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-[var(--text-secondary)]">
+                            <input
+                              type="checkbox"
+                              checked={sendToClient}
+                              onChange={(e) =>
+                                setSendToClientMap((prev) => ({
+                                  ...prev,
+                                  [vt.id]: e.target.checked,
+                                }))
+                              }
+                              className="h-3 w-3 rounded border-[var(--border-strong)] accent-[#7a97bf]"
+                            />
+                            Send to client (adds a P0 confirmation question instead of marking resolved internally)
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Client Reply Input */}
           <div className="card space-y-3 p-4">

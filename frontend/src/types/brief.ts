@@ -268,6 +268,14 @@ export interface ScopeLockState {
 // Improvement 3: Local Session History (browser localStorage only)
 // ---------------------------------------------------------------------------
 
+export interface VagueTermResolution {
+  vague_term_id: string;
+  term: string;
+  chosen_definition: string;
+  provenance: 'Resolved by freelancer' | 'Resolved by client' | 'Sent to client';
+  resolved_at: string;
+}
+
 export interface PersistedWorkspace {
   rawText: string;
   result: AnalyzeResponse;
@@ -275,6 +283,7 @@ export interface PersistedWorkspace {
   deliverables: EditableDeliverable[];
   questions: EditableQuestion[];
   resolvedTensions: Record<string, ResolvedTension>;
+  resolvedVagueTerms?: Record<string, VagueTermResolution>;
   replyRound: number;
   scopeLock: ScopeLockState;
   exclusions?: string[];

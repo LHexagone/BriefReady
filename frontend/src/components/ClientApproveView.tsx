@@ -10,6 +10,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  CLIENT_PORTAL_STRINGS,
+  PORTAL_LOCALES,
+  type PortalLocale,
+} from '../data/clientPortalStrings';
+import {
   buildApprovalReceiptUrl,
   computeClientReceiptHash,
   type ClientApprovalReceipt,
@@ -22,6 +27,8 @@ interface ClientApproveViewProps {
 }
 
 export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewProps) {
+  const [locale, setLocale] = useState<PortalLocale>('en');
+  const t = CLIENT_PORTAL_STRINGS[locale];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -106,16 +113,30 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
               <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-semibold">BriefReady Client Sign-Off</p>
+              <p className="text-sm font-semibold">{t.approveTitle}</p>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Zero-DB · Cryptographic SHA-256 Scope Lock Approval
+                {t.approveSubtitle}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onBackToApp} className="btn-secondary">
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            Open Workspace
-          </button>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Portal UI language"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as PortalLocale)}
+              className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] text-[var(--text-primary)]"
+            >
+              {PORTAL_LOCALES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={onBackToApp} className="btn-secondary">
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {t.openWorkspace}
+            </button>
+          </div>
         </div>
 
         <div className="panel space-y-5 p-5">
@@ -136,13 +157,13 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
               }}
             >
               <Lock className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-              Read-Only Locked Brief
+              {t.readOnlyLocked}
             </span>
           </div>
 
           <div className="space-y-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-              Structured Scope Summary
+              {t.scopeSummaryHeading}
             </h2>
             <div className="grid gap-2 sm:grid-cols-2">
               {payload.fields.map((f) => (
@@ -162,7 +183,7 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
           {payload.deliverables.length > 0 && (
             <div className="space-y-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-                Deliverables ({payload.deliverables.length})
+                {t.deliverablesHeading} ({payload.deliverables.length})
               </h2>
               <ul className="space-y-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3 text-xs">
                 {payload.deliverables.map((d, idx) => (
@@ -201,7 +222,7 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
               }}
             >
               <h2 className="font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-warning)' }}>
-                Explicit Exclusions (Out of Scope)
+                {t.exclusionsHeading}
               </h2>
               <ul className="list-disc space-y-1 pl-4 text-[var(--text-primary)]">
                 {payload.exclusions.map((ex, i) => (
@@ -214,7 +235,7 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
           {payload.assumptions.length > 0 && (
             <div className="card space-y-1.5 p-3 text-xs">
               <h2 className="font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                Acknowledged Open Assumptions
+                {t.assumptionsHeading}
               </h2>
               <ul className="list-disc space-y-1 pl-4 text-[var(--text-secondary)]">
                 {payload.assumptions.map((a, i) => (
@@ -234,7 +255,7 @@ export function ClientApproveView({ payload, onBackToApp }: ClientApproveViewPro
             >
               <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--accent-success)' }}>
                 <CheckCircle2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                Signed Approval Receipt Generated
+                {t.receiptHeading}
               </div>
               <div className="grid gap-1.5 font-mono text-[11px] text-[var(--text-primary)] sm:grid-cols-2">
                 <p>

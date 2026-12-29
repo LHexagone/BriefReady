@@ -35,6 +35,7 @@ interface ExportHubModalProps {
   onCopyMarkdown: () => void;
   onExportAgentSpec: () => void;
   onExportGitHubCli: () => void;
+  onExportGitHubMarkdown?: () => void;
   onExportJiraCsv: () => void;
   onExportCsv: () => void;
   onExportIcs: () => void;
@@ -107,6 +108,7 @@ export function ExportHubModal({
   onCopyMarkdown,
   onExportAgentSpec,
   onExportGitHubCli,
+  onExportGitHubMarkdown,
   onExportJiraCsv,
   onExportCsv,
   onExportIcs,
@@ -127,7 +129,35 @@ export function ExportHubModal({
   };
 
   const tabBar = (
-    <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-5 py-2.5">
+    <div className="space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-5 py-2.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => runAndClose(onExportPdf)}
+          className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2 text-left text-[11px] transition hover:border-[var(--accent-success)]"
+        >
+          <span className="truncate font-semibold text-[var(--text-primary)]">Client Sign-Off</span>
+          <span className="shrink-0 font-mono text-[9px]" style={{ color: 'var(--accent-success)' }}>PDF</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => runAndClose(onExportGitHubMarkdown ?? onExportGitHubCli)}
+          className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2 text-left text-[11px] transition hover:border-[var(--accent-info)]"
+        >
+          <span className="truncate font-semibold text-[var(--text-primary)]">Dev Handoff</span>
+          <span className="shrink-0 font-mono text-[9px]" style={{ color: 'var(--accent-info)' }}>BR-XXX</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => runAndClose(onOpenHashVerifier)}
+          className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-2 text-left text-[11px] transition hover:border-[var(--accent-ai)]"
+        >
+          <span className="truncate font-mono text-[10px] text-[var(--text-primary)]">
+            {lockHash ? `#${lockHash.slice(0, 8)}` : 'Draft'}
+          </span>
+          <span className="shrink-0 font-mono text-[9px]" style={{ color: 'var(--accent-ai)' }}>Verify</span>
+        </button>
+      </div>
       <div className="segmented-control" role="tablist" aria-label="Export categories">
         {(
           [
@@ -273,6 +303,16 @@ export function ExportHubModal({
             accentColor="var(--accent-success)"
             onClick={() => runAndClose(onExportGitHubCli)}
           />
+          {onExportGitHubMarkdown && (
+            <ExportActionCard
+              icon={<FileText className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+              title="GitHub / Linear Markdown"
+              meta=".MD"
+              description="Ready-to-paste issue blocks with BR-IDs, verbatim quotes, and Given/When/Then criteria."
+              accentColor="var(--accent-info)"
+              onClick={() => runAndClose(onExportGitHubMarkdown)}
+            />
+          )}
           <ExportActionCard
             icon={<ListChecks className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
             title="Jira / Linear Import"

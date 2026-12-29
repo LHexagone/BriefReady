@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GitCompare, History, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react';
-import type { WorkspaceSnapshot } from '../types/brief';
+import { Download, GitCompare, History, Lock, Plus, RotateCcw, Save, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import type { PersistedWorkspace, WorkspaceSnapshot } from '../types/brief';
+import {
+  createEmptyVaultData,
+  exportRawEncryptedVault,
+  hasEncryptedVault,
+  loadEncryptedVault,
+  saveEncryptedVault,
+  wipeEncryptedVault,
+  type EncryptedVaultData,
+} from '../utils/encryptedVault';
+import { downloadTextFile } from '../utils/exporters/shared';
 import { ModalShell } from './ModalShell';
 
 interface HistoryDrawerProps {
@@ -16,9 +26,11 @@ interface HistoryDrawerProps {
   onDeleteSnapshot: (id: string) => void;
   onClearAll: () => void;
   onImportBackup?: (file: File) => void;
+  onBuildCurrentWorkspace?: () => PersistedWorkspace | null;
 }
 
 const SUGGESTED_NAMES = ['Initial Review', 'After Client Reply #1', 'Scope-Locked Final'];
+const DEFAULT_CLIENT_TAGS = ['INR billing', 'WhatsApp bullet updates', '2-round revision cap'];
 
 export function HistoryDrawer({
   open,
@@ -32,10 +44,24 @@ export function HistoryDrawer({
   onDeleteSnapshot,
   onClearAll,
   onImportBackup,
+  onBuildCurrentWorkspace,
 }: HistoryDrawerProps) {
   const [snapName, setSnapName] = useState('Initial Review');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
+
+  // Encrypted IndexedDB Vault state (session-scoped passphrase, never written to localStorage)
+  const [vaultExists, setVaultExists] = useState(false);
+  const [vaultPassphrase, setVaultPassphrase] = useState('');
+  const [vaultInput, setVaultInput] = useState('');
+  const [vaultData, setVaultData] = useState<EncryptedVaultData | null>(null);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const [newTag, setNewTag] = useState('');
+
+  useEffect(() => {
+    if (!open || !localHistoryEnabled) return;
+    void hasEncryptedVault().then(setVaultExists);
+  }, [open, localHistoryEnabled]);
 
   const closeDiff = useCallback(() => setDiffModalOpen(false), []);
 
@@ -271,6 +297,234 @@ export function HistoryDrawer({
               <GitCompare className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
               Compare Selected (2)
             </button>
+          </div>
+        )}
+
+        {/* Opt-in AES-256-GCM Encrypted IndexedDB Vault */}
+        {localHistoryEnabled && (
+          <div className="card space-y-2.5 border-[var(--border-strong)] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--accent-success)' }} strokeWidth={1.75} />
+                <h3 className="text-[11px] font-semibold text-[var(--text-primary)]">
+                  Encrypted Browser Vault
+                </h3>
+              </div>
+              <span className="rounded bg-[var(--bg-inset)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
+                AES-256-GCM
+              </span>
+            </div>
+
+            {!vaultData ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const pw = vaultInput.trim();
+                  if (pw.length < 4) {
+                    setVaultError('Passphrase must be at least 4 characters.');
+                    return;
+                  }
+                  setVaultError(null);
+                  try {
+                    if (vaultExists) {
+                      const loaded = await loadEncryptedVault(pw);
+                      setVaultData(loaded);
+                      setVaultPassphrase(pw);
+                    } else {
+                      const empty = createEmptyVaultData();
+                      await saveEncryptedVault(empty, pw);
+                      setVaultExists(true);
+                      setVaultData(empty);
+                      setVaultPassphrase(pw);
+                    }
+                    setVaultInput('');
+                  } catch (err) {
+                    setVaultError(err instanceof Error ? err.message : 'Failed to unlock vault.');
+                  }
+                }}
+                className="space-y-2"
+              >
+                <p className="text-[10px] text-[var(--text-secondary)]">
+                  {vaultExists
+                    ? 'Unlock your encrypted IndexedDB vault to access client preference tags and saved briefs.'
+                    : 'Encrypt reusable client preference tags and brief snapshots locally in IndexedDB.'}
+                </p>
+                <div className="flex gap-1.5">
+                  <input
+                    type="password"
+                    value={vaultInput}
+                    onChange={(e) => {
+                      setVaultInput(e.target.value);
+                      setVaultError(null);
+                    }}
+                    placeholder="Vault passphrase (min 4 chars)"
+                    aria-label="Encrypted vault passphrase"
+                    className="input-field min-w-0 flex-1 px-2.5 py-1 text-[11px]"
+                  />
+                  <button type="submit" className="btn-primary h-[28px] px-2.5 text-[10px]">
+                    <Lock className="h-3 w-3" strokeWidth={1.75} />
+                    {vaultExists ? 'Unlock' : 'Enable'}
+                  </button>
+                </div>
+                {vaultExists && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await wipeEncryptedVault();
+                      setVaultExists(false);
+                      setVaultData(null);
+                      setVaultPassphrase('');
+                      setVaultError(null);
+                    }}
+                    className="text-[10px] text-[var(--accent-danger)] underline"
+                  >
+                    Wipe Vault
+                  </button>
+                )}
+              </form>
+            ) : (
+              <div className="space-y-2.5 text-[11px]">
+                <div className="flex flex-wrap gap-1">
+                  {DEFAULT_CLIENT_TAGS.map((tag) => {
+                    const has = vaultData.clientTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        disabled={has}
+                        onClick={async () => {
+                          const next = { ...vaultData, clientTags: [...vaultData.clientTags, tag] };
+                          await saveEncryptedVault(next, vaultPassphrase);
+                          setVaultData(next);
+                        }}
+                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent-info)] disabled:opacity-40"
+                      >
+                        + {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {vaultData.clientTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {vaultData.clientTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-info)] bg-[var(--tint-info)] px-2 py-0.5 text-[10px] text-[var(--text-primary)]"
+                      >
+                        {tag}
+                        <button
+                          type="button"
+                          aria-label={`Remove tag ${tag}`}
+                          onClick={async () => {
+                            const next = {
+                              ...vaultData,
+                              clientTags: vaultData.clientTags.filter((t) => t !== tag),
+                            };
+                            await saveEncryptedVault(next, vaultPassphrase);
+                            setVaultData(next);
+                          }}
+                          className="text-[var(--text-muted)] hover:text-[var(--accent-danger)]"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const trimmed = newTag.trim();
+                    if (!trimmed || vaultData.clientTags.includes(trimmed)) return;
+                    const next = { ...vaultData, clientTags: [...vaultData.clientTags, trimmed] };
+                    await saveEncryptedVault(next, vaultPassphrase);
+                    setVaultData(next);
+                    setNewTag('');
+                  }}
+                  className="flex gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={newTag}
+                    onChange={(e) => setNewTag(e.target.value)}
+                    placeholder="Add client preference tag…"
+                    className="input-field min-w-0 flex-1 px-2 py-1 text-[10px]"
+                  />
+                  <button type="submit" className="btn-secondary h-[26px] px-2 text-[10px]">
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </form>
+
+                {canSaveSnapshot && onBuildCurrentWorkspace && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ws = onBuildCurrentWorkspace();
+                      if (!ws) return;
+                      const snap: WorkspaceSnapshot = {
+                        id: `vault-${Date.now()}`,
+                        name: snapName.trim() || 'Vault Snapshot',
+                        createdAt: new Date().toISOString(),
+                        workspace: ws,
+                      };
+                      const next = { ...vaultData, snapshots: [snap, ...vaultData.snapshots].slice(0, 20) };
+                      await saveEncryptedVault(next, vaultPassphrase);
+                      setVaultData(next);
+                    }}
+                    className="btn-secondary h-[26px] w-full justify-center text-[10px]"
+                  >
+                    <Save className="h-3 w-3" />
+                    Save Current Brief to Vault ({vaultData.snapshots.length})
+                  </button>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const raw = await exportRawEncryptedVault();
+                      if (raw) downloadTextFile(raw, 'briefready-vault.enc', 'application/json');
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] text-[var(--accent-info)] hover:underline"
+                  >
+                    <Download className="h-3 w-3" />
+                    Export (.enc)
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVaultData(null);
+                        setVaultPassphrase('');
+                      }}
+                      className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      Lock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await wipeEncryptedVault();
+                        setVaultExists(false);
+                        setVaultData(null);
+                        setVaultPassphrase('');
+                      }}
+                      className="text-[10px] text-[var(--accent-danger)] hover:underline"
+                    >
+                      Wipe Vault
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {vaultError && (
+              <p role="alert" className="text-[10px]" style={{ color: 'var(--accent-danger)' }}>
+                {vaultError}
+              </p>
+            )}
           </div>
         )}
       </div>
