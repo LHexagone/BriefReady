@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -67,6 +67,26 @@ export function AuditSummaryBar({
   const guardMenuRef = useRef<HTMLDivElement | null>(null);
   const scoreRef = useRef<HTMLDivElement | null>(null);
   const rateRef = useRef<HTMLDivElement | null>(null);
+  const scoreLeaveTimerRef = useRef<number | null>(null);
+
+  const clearScoreLeaveTimer = useCallback(() => {
+    if (scoreLeaveTimerRef.current !== null) {
+      window.clearTimeout(scoreLeaveTimerRef.current);
+      scoreLeaveTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearScoreLeaveTimer();
+  }, [clearScoreLeaveTimer]);
+
+  useEffect(() => {
+    if (!showScoreDetail) return;
+    const autoClose = window.setTimeout(() => {
+      setShowScoreDetail(false);
+    }, 5000);
+    return () => window.clearTimeout(autoClose);
+  }, [showScoreDetail]);
 
   const totalRisksCount = tensionCount + vagueTermsCount;
 
@@ -158,7 +178,20 @@ export function AuditSummaryBar({
     >
       {/* Left: Visual Scope Readiness Ring + Project title + Audit telemetry */}
       <div className="flex min-w-0 items-center gap-3">
-        <div className="relative shrink-0" ref={scoreRef}>
+        <div
+          className="relative shrink-0"
+          ref={scoreRef}
+          onMouseEnter={() => {
+            clearScoreLeaveTimer();
+            setShowScoreDetail(true);
+          }}
+          onMouseLeave={() => {
+            clearScoreLeaveTimer();
+            scoreLeaveTimerRef.current = window.setTimeout(() => {
+              setShowScoreDetail(false);
+            }, 220);
+          }}
+        >
           <button
             type="button"
             onClick={() => setShowScoreDetail((v) => !v)}
@@ -224,13 +257,6 @@ export function AuditSummaryBar({
                   ))}
                 </ul>
               )}
-              <button
-                type="button"
-                onClick={() => setShowScoreDetail(false)}
-                className="mt-2 text-[10px] text-[var(--text-muted)] underline hover:text-[var(--text-primary)]"
-              >
-                Close
-              </button>
             </div>
           )}
         </div>
