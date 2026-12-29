@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -7,12 +7,19 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Lock,
   MessageSquareText,
+  Mic,
+  MicOff,
   ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
 import { SAMPLE_MESSAGES, type SampleCategory } from '../data/samples';
+import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import { useVoiceDictation, VOICE_LANGUAGES } from '../hooks/useVoiceDictation';
+import type { PersistedWorkspace } from '../types/brief';
+import { restoreWorkspaceFromText } from '../utils/backupRestore';
 import { getFileKey, isImageFile, type FileOcrState } from '../utils/ocr';
 import { maskPII } from '../utils/piiMasker';
 import { runQuickCheck } from '../utils/quickCheck';
@@ -54,7 +61,7 @@ export function validateUploadFiles(
     if (!okExt) {
       return {
         accepted,
-        error: `Unsupported file type '${file.name}'. Please upload .pdf, .docx, .txt, .png, .jpg, or .webp files only.`,
+        error: `Unsupported file type '${file.name}'. Please upload .pdf, .docx, .txt, .md, .eml, .png, .jpg, or .webp files only.`,
       };
     }
     if (file.size === 0) {
@@ -87,6 +94,8 @@ interface InputPaneProps {
   isLoading: boolean;
   slowLoading?: boolean;
   onAnalyze: () => void;
+  onRestoreWorkspace?: (workspace: PersistedWorkspace) => void;
+  onOpenHashVerifier?: () => void;
 }
 
 export function InputPane({
@@ -101,33 +110,28 @@ export function InputPane({
   isLoading,
   slowLoading = false,
   onAnalyze,
+  onRestoreWorkspace,
+  onOpenHashVerifier,
 }: InputPaneProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [pendingEncryptedRaw, setPendingEncryptedRaw] = useState<string | null>(null);
+  const [restorePassphrase, setRestorePassphrase] = useState('');
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [analysisStep, setAnalysisStep] = useState(0);
   const [showPayloadPreview, setShowPayloadPreview] = useState(false);
   const [samplePickerOpen, setSamplePickerOpen] = useState(false);
   const [sampleCategory, setSampleCategory] = useState<'all' | SampleCategory>('all');
   const samplePickerRef = useRef<HTMLDivElement | null>(null);
+  const voice = useVoiceDictation((transcript) => {
+    const sep = rawText.trim().length > 0 ? ' ' : '';
+    onChangeRaw(`${rawText}${sep}${transcript}`);
+  });
 
-  useEffect(() => {
-    if (!samplePickerOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (samplePickerRef.current && !samplePickerRef.current.contains(e.target as Node)) {
-        setSamplePickerOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSamplePickerOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [samplePickerOpen]);
+  const closeSamplePicker = useCallback(() => setSamplePickerOpen(false), []);
+  useDismissiblePopover(samplePickerOpen, samplePickerRef, closeSamplePicker);
 
   const featuredSamples = SAMPLE_MESSAGES.filter((s) => s.featured);
   const activeSample = SAMPLE_MESSAGES.find((s) => s.id === activeSampleId) ?? null;
@@ -159,7 +163,7 @@ export function InputPane({
     };
   }, [isLoading]);
 
-  const piiResult = maskPII(rawText);
+  const piiResult = useMemo(() => maskPII(rawText), [rawText]);
   const totalMasked =
     piiResult.emailCount +
     piiResult.phoneCount +
@@ -178,20 +182,24 @@ export function InputPane({
 
   const isOcrRunning = files.some((f) => fileOcrStates[getFileKey(f)]?.status === 'processing');
   const ocrErrors = files
-    .map((f) => fileOcrStates[getFileKey(f)])
-    .filter((s): s is FileOcrState => s?.status === 'error' && Boolean(s.error))
-    .map((s) => s.error as string);
+    .map((f) => ({ key: getFileKey(f), state: fileOcrStates[getFileKey(f)] }))
+    .filter((item): item is { key: string; state: FileOcrState } => item.state?.status === 'error' && Boolean(item.state.error))
+    .map((item) => ({ key: item.key, message: item.state.error as string }));
 
-  const ocrExtractedCharCount = files.reduce((total, f) => {
-    const state = fileOcrStates[getFileKey(f)];
-    if (state?.status === 'done' && state.usedOcr && state.extractedText) {
-      const text = maskEnabled ? maskPII(state.extractedText).maskedText : state.extractedText;
-      return total + text.length;
-    }
-    return total;
-  }, 0);
+  const ocrExtractedCharCount = useMemo(
+    () =>
+      files.reduce((total, f) => {
+        const state = fileOcrStates[getFileKey(f)];
+        if (state?.status === 'done' && state.usedOcr && state.extractedText) {
+          const text = maskEnabled ? maskPII(state.extractedText).maskedText : state.extractedText;
+          return total + text.length;
+        }
+        return total;
+      }, 0),
+    [files, fileOcrStates, maskEnabled],
+  );
 
-  const isMultiMode = files.length > 0 || detectThreadMode(rawText);
+  const isMultiMode = useMemo(() => files.length > 0 || detectThreadMode(rawText), [files.length, rawText]);
   const charLimit = files.length > 0 ? MAX_UPLOAD_CHARS : MAX_TEXT_CHARS;
   const charCount = displayText.length + ocrExtractedCharCount;
   const overLimit = charCount > charLimit;
@@ -247,7 +255,7 @@ export function InputPane({
     onChangeRaw(before + pasted + after);
   };
 
-  const quickChecks = runQuickCheck(rawText);
+  const quickChecks = useMemo(() => runQuickCheck(rawText), [rawText]);
 
   return (
     <section
@@ -313,7 +321,7 @@ export function InputPane({
           >
             <Upload className="h-7 w-7 text-[#7a97bf]" strokeWidth={1.5} aria-hidden="true" />
             <p className="text-sm font-medium text-[#e2e6ec]">
-              Drop .pdf, .docx, .txt, or image files to attach
+              Drop .pdf, .docx, .txt, .md, .eml, or image files to attach
             </p>
             <p className="text-xs text-[#8b95a5]">Max {MAX_FILES} files, 5 MB each</p>
           </div>
@@ -509,10 +517,10 @@ export function InputPane({
                   <span>{fileError}</span>
                 </div>
               )}
-              {ocrErrors.map((msg, i) => (
-                <div key={i} className="flex items-center gap-2">
+              {ocrErrors.map(({ key, message }) => (
+                <div key={key} className="flex items-center gap-2">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#c47a78]" strokeWidth={1.75} />
-                  <span>{msg}</span>
+                  <span>{message}</span>
                 </div>
               ))}
             </div>
@@ -732,15 +740,50 @@ export function InputPane({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"
+              accept=".pdf,.docx,.txt,.md,.eml,.png,.jpg,.jpeg,.webp"
               multiple
-              aria-label="Upload PDF, DOCX, TXT, or image files"
+              aria-label="Upload PDF, DOCX, TXT, MD, EML, or image files"
               className="sr-only"
               onChange={(e) => {
                 addFiles(e.target.files);
                 e.target.value = '';
               }}
             />
+
+            {voice.isSupported && (
+              <div className="inline-flex items-center gap-1 rounded-full border border-[#363c4d] bg-[#14171e] px-1.5 py-0.5">
+                <button
+                  type="button"
+                  onClick={voice.toggleListening}
+                  aria-label={voice.isListening ? 'Stop voice dictation' : 'Start voice dictation'}
+                  title={voice.isListening ? 'Listening — click to stop' : 'Dictate client message'}
+                  className="inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[11px] font-medium transition"
+                  style={{
+                    backgroundColor: voice.isListening ? 'var(--tint-danger)' : 'transparent',
+                    color: voice.isListening ? 'var(--accent-danger)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {voice.isListening ? (
+                    <MicOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <Mic className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">{voice.isListening ? 'Stop' : 'Dictate'}</span>
+                </button>
+                <select
+                  aria-label="Dictation language"
+                  value={voice.language}
+                  onChange={(e) => voice.setLanguage(e.target.value)}
+                  className="rounded-full bg-transparent pr-1 text-[10px] text-[var(--text-muted)] focus:outline-none"
+                >
+                  {VOICE_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code} className="bg-[#14171e] text-[#e2e6ec]">
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <span
               className="font-mono text-[11px] tabular-nums"
@@ -762,12 +805,6 @@ export function InputPane({
                 }}
               >
                 {totalMasked} hidden ({maskBreakdown})
-              </span>
-            )}
-
-            {slowLoading && isLoading && (
-              <span className="text-[11px] text-[#c9ab6b]">
-                Server is waking up (15–45s on first request)…
               </span>
             )}
           </div>
@@ -802,6 +839,129 @@ export function InputPane({
           </div>
         </div>
       </div>
+
+      {/* Subtle offline workspace tools strip */}
+      {(onRestoreWorkspace || onOpenHashVerifier) && (
+        <div className="mt-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span className="text-[11px] text-[var(--text-muted)]">Offline tools:</span>
+            {onRestoreWorkspace && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRestoreError(null);
+                    backupInputRef.current?.click();
+                  }}
+                  className="btn-secondary h-[30px] px-3 text-[11px]"
+                >
+                  <Upload className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                  Restore Backup (.json / .enc)
+                </button>
+                <input
+                  ref={backupInputRef}
+                  type="file"
+                  accept=".json,.enc"
+                  aria-label="Restore BriefReady backup file"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file || !onRestoreWorkspace) return;
+                    const text = await file.text();
+                    const res = await restoreWorkspaceFromText(text);
+                    if (res.ok) {
+                      setPendingEncryptedRaw(null);
+                      setRestorePassphrase('');
+                      setRestoreError(null);
+                      onRestoreWorkspace(res.workspace);
+                    } else if (res.needsPassphrase) {
+                      setPendingEncryptedRaw(text);
+                      setRestorePassphrase('');
+                      setRestoreError(null);
+                    } else {
+                      setPendingEncryptedRaw(null);
+                      setRestoreError(res.error);
+                    }
+                  }}
+                />
+              </>
+            )}
+            {onOpenHashVerifier && (
+              <button
+                type="button"
+                onClick={onOpenHashVerifier}
+                className="btn-secondary h-[30px] px-3 text-[11px]"
+              >
+                <ShieldCheck className="h-3 w-3" style={{ color: 'var(--accent-success)' }} strokeWidth={1.75} aria-hidden="true" />
+                Verify Brief Hash
+              </button>
+            )}
+          </div>
+
+          {pendingEncryptedRaw && onRestoreWorkspace && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await restoreWorkspaceFromText(pendingEncryptedRaw, restorePassphrase);
+                if (res.ok) {
+                  setPendingEncryptedRaw(null);
+                  setRestorePassphrase('');
+                  setRestoreError(null);
+                  onRestoreWorkspace(res.workspace);
+                } else {
+                  setRestoreError(res.error);
+                }
+              }}
+              className="mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-[10px] border border-[var(--border-warning)] bg-[var(--tint-warning)] px-3 py-2.5 text-xs"
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-warning)' }} aria-hidden="true" />
+              <input
+                type="password"
+                autoFocus
+                required
+                value={restorePassphrase}
+                onChange={(e) => {
+                  setRestorePassphrase(e.target.value);
+                  setRestoreError(null);
+                }}
+                placeholder="Enter backup passphrase…"
+                aria-label="Encrypted backup passphrase"
+                className="input-field min-w-[160px] flex-1 px-2.5 py-1.5 text-xs"
+              />
+              <button type="submit" className="btn-primary h-[30px] px-3 text-[11px]">
+                Decrypt &amp; Open
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingEncryptedRaw(null);
+                  setRestorePassphrase('');
+                  setRestoreError(null);
+                }}
+                aria-label="Cancel encrypted backup restore"
+                className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </form>
+          )}
+
+          {restoreError && (
+            <p
+              role="alert"
+              className="mx-auto max-w-md rounded-[8px] border px-3 py-2 text-center text-xs"
+              style={{
+                borderColor: 'var(--border-danger)',
+                backgroundColor: 'var(--tint-danger)',
+                color: 'var(--accent-danger)',
+              }}
+            >
+              {restoreError}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Subtle footer note */}
       <p className="mt-3 text-center text-[11px] text-[var(--text-muted)]">

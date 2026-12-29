@@ -34,7 +34,7 @@ def test_analyze_upload_txt_with_pii_redaction():
     )
     assert res.status_code == 200
     data = res.json()
-    assert "[REDACTED EMAIL]" in data["normalized_text"]
+    assert "[REDACTED EMAIL #1]" in data["normalized_text"]
     assert "maya@studio.example" not in data["normalized_text"]
     assert data["pii_redacted_server_side"] is True
     assert len(data["segments"]) >= 1
@@ -91,3 +91,57 @@ def test_rate_limit_enforced_at_16th_request():
     res = client.post("/api/analyze", json={"text": "Need a logo ASAP."})
     assert res.status_code == 429
     assert "Retry-After" in res.headers
+
+
+def test_force_fallback_sets_fallback_used_flag():
+    settings.briefready_mock_mode = False
+    res = client.post(
+        "/api/analyze",
+        json={"text": "Build a modern website quickly.", "force_fallback": True},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["fallback_used"] is True
+
+
+def test_security_headers_and_oversized_body_guard():
+    res = client.get("/api/health")
+    assert res.headers.get("x-content-type-options") == "nosniff"
+    assert res.headers.get("x-frame-options") == "DENY"
+    assert res.headers.get("referrer-policy") == "no-referrer"
+    assert "permissions-policy" in res.headers
+
+    big_res = client.post(
+        "/api/analyze",
+        content=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "Content-Length": str(settings.max_request_body_bytes + 100),
+        },
+    )
+    assert big_res.status_code == 413
+
+
+def test_proxy_aware_rate_limit_separates_clients():
+    for _ in range(15):
+        res = client.post(
+            "/api/analyze",
+            json={"text": "Need a logo ASAP."},
+            headers={"X-Forwarded-For": "203.0.113.10"},
+        )
+        assert res.status_code == 200
+
+    blocked = client.post(
+        "/api/analyze",
+        json={"text": "Need a logo ASAP."},
+        headers={"X-Forwarded-For": "203.0.113.10"},
+    )
+    assert blocked.status_code == 429
+
+    # Different client behind same proxy has its own bucket
+    allowed = client.post(
+        "/api/analyze",
+        json={"text": "Need a logo ASAP."},
+        headers={"X-Forwarded-For": "203.0.113.20"},
+    )
+    assert allowed.status_code == 200

@@ -15,6 +15,7 @@ from app.schemas import (
     RawFeasibilityTension,
     RawRequirement,
     RawVagueTerm,
+    RiskType,
     SourceSegment,
 )
 
@@ -63,85 +64,172 @@ def _wrap_with_segments(clean_text: str, segments: list[SourceSegment] | None) -
 async def extract_requirements(
     clean_text: str,
     segments: list[SourceSegment] | None = None,
+    force_fallback: bool = False,
 ) -> RawExtractionResult:
     """Run Step 2 extraction via Gemini Flash or deterministic local mock mode."""
-    if settings.briefready_mock_mode:
-        return _mock_extract(clean_text, segments)
+    result, _ = await extract_requirements_with_meta(
+        clean_text,
+        segments=segments,
+        force_fallback=force_fallback,
+    )
+    return result
 
-    if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
+
+_GEMINI_CLIENTS: dict[str, Any] = {}
+_RETRY_BACKOFFS = (1.0, 2.0)
+_RETRYABLE_ERROR_TOKENS = ("429", "rate", "timeout", "503", "unavailable", "deadline")
+
+
+def get_gemini_client(api_key: str) -> Any:
+    """Return a cached google-genai Client for ``api_key`` to reuse HTTP pools."""
+    if not api_key or api_key == "your_gemini_api_key_here":
         raise MissingAPIKeyError(
             "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in backend/.env "
             "or enable BRIEFREADY_MOCK_MODE=true for local demo mode."
         )
+    client = _GEMINI_CLIENTS.get(api_key)
+    if client is None:
+        from google import genai
 
-    from google import genai
+        client = genai.Client(api_key=api_key)
+        _GEMINI_CLIENTS[api_key] = client
+    return client
+
+
+def _call_gemini_schema(
+    client: Any,
+    model_name: str,
+    prompt: str,
+    system_instruction: str,
+    response_schema: Any,
+) -> Any:
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
-    prompt = _wrap_with_segments(clean_text, segments)
+    return client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.0,
+            response_mime_type="application/json",
+            response_schema=response_schema,
+        ),
+    )
 
+
+async def generate_json_with_retry(
+    *,
+    client: Any,
+    model_name: str,
+    prompt: str,
+    system_instruction: str,
+    response_schema: Any,
+    empty_error_message: str,
+) -> tuple[str | None, Exception | None]:
+    """Invoke Gemini structured JSON generation with exponential backoff on transient errors."""
     last_err: Exception | None = None
-    backoffs = [1.0, 2.0]
-
-    for attempt in range(len(backoffs) + 1):
+    for attempt in range(len(_RETRY_BACKOFFS) + 1):
         try:
             response = await asyncio.to_thread(
-                _call_gemini,
+                _call_gemini_schema,
                 client,
-                types,
+                model_name,
                 prompt,
+                system_instruction,
+                response_schema,
             )
             if not response.text:
-                raise ExtractorError("Model returned an empty response.")
-            return RawExtractionResult.model_validate_json(response.text)
+                raise ExtractorError(empty_error_message)
+            return response.text, None
         except Exception as exc:  # pragma: no cover - network/SDK dependent
             last_err = exc
             err_msg = str(exc).lower()
-            retryable = any(
-                token in err_msg
-                for token in ("429", "rate", "timeout", "503", "unavailable", "deadline")
-            )
-            if attempt < len(backoffs) and retryable:
-                await asyncio.sleep(backoffs[attempt])
+            retryable = any(token in err_msg for token in _RETRYABLE_ERROR_TOKENS)
+            if attempt < len(_RETRY_BACKOFFS) and retryable:
+                await asyncio.sleep(_RETRY_BACKOFFS[attempt])
                 continue
             break
+    return None, last_err
+
+
+async def extract_requirements_with_meta(
+    clean_text: str,
+    segments: list[SourceSegment] | None = None,
+    force_fallback: bool = False,
+) -> tuple[RawExtractionResult, bool]:
+    """Run Step 2 extraction and return ``(result, fallback_used)``."""
+    if settings.briefready_mock_mode:
+        return _mock_extract(clean_text, segments), False
+    if force_fallback:
+        return _mock_extract(clean_text, segments), True
+
+    client = get_gemini_client(settings.gemini_api_key)
+    prompt = _wrap_with_segments(clean_text, segments)
+
+    text_resp, last_err = await generate_json_with_retry(
+        client=client,
+        model_name=settings.gemini_model,
+        prompt=prompt,
+        system_instruction=SYSTEM_INSTRUCTION,
+        response_schema=RawExtractionResult,
+        empty_error_message="Model returned an empty response.",
+    )
+    if text_resp is not None:
+        return RawExtractionResult.model_validate_json(text_resp), False
+
+    # Optional secondary Gemini fallback model
+    fallback_model = (settings.gemini_fallback_model or "").strip()
+    if fallback_model and fallback_model != settings.gemini_model:
+        try:  # pragma: no cover - network/SDK dependent
+            response = await asyncio.to_thread(
+                _call_gemini_schema,
+                client,
+                fallback_model,
+                prompt,
+                SYSTEM_INSTRUCTION,
+                RawExtractionResult,
+            )
+            if response.text:
+                return RawExtractionResult.model_validate_json(response.text), True
+        except Exception as exc:
+            last_err = exc
+
+    # Graceful deterministic fallback so users aren't stuck at HTTP 502
+    if settings.enable_deterministic_fallback:
+        return _mock_extract(clean_text, segments), True
 
     raise ExtractorError(f"Failed to analyze message with Gemini Flash: {last_err}")
-
-
-def _call_gemini(client: Any, types: Any, prompt: str) -> Any:
-    return client.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
-            temperature=0.0,
-            response_mime_type="application/json",
-            response_schema=RawExtractionResult,
-        ),
-    )
 
 
 # ---------------------------------------------------------------------------
 # Deterministic Mock / Demo Mode (still runs through real Python verifier!)
 # ---------------------------------------------------------------------------
 
-_VAGUE_PATTERNS: list[tuple[str, str, str]] = [
-    ("modern", "Clarify visual style, reference sites, and brand guidelines.", "Scope"),
-    ("quickly", "Clarify the exact target launch date or milestone deadline.", "Timeline"),
-    ("asap", "Clarify what exact date 'ASAP' means and what is blocking launch.", "Timeline"),
-    ("simple", "Clarify which core flows are required vs. excluded from MVP.", "Scope"),
-    ("clean", "Ask for 2-3 visual examples of what 'clean' means to the client.", "Scope"),
-    ("soon", "Ask for a specific calendar date or launch window.", "Timeline"),
-    ("fast", "Define measurable speed/delivery expectations or target launch date.", "Timeline"),
-    ("nice", "Clarify aesthetic expectations with concrete references.", "Scope"),
-    ("professional", "Clarify brand tone, layout preferences, and target audience.", "Scope"),
-    ("affordable", "Ask for an explicit budget range or ceiling before scoping.", "Scope"),
+_VAGUE_PATTERNS: list[tuple[str, str, RiskType, re.Pattern[str], re.Pattern[str]]] = [
+    (
+        word,
+        note,
+        risk,
+        re.compile(rf"\b{re.escape(word)}\b", re.IGNORECASE),
+        re.compile(rf"(?:[^\n.!?]*\b{re.escape(word)}\b[^\n.!?]*)", re.IGNORECASE),
+    )
+    for word, note, risk in (
+        ("modern", "Clarify visual style, reference sites, and brand guidelines.", "Scope"),
+        ("quickly", "Clarify the exact target launch date or milestone deadline.", "Timeline"),
+        ("asap", "Clarify what exact date 'ASAP' means and what is blocking launch.", "Timeline"),
+        ("simple", "Clarify which core flows are required vs. excluded from MVP.", "Scope"),
+        ("clean", "Ask for 2-3 visual examples of what 'clean' means to the client.", "Scope"),
+        ("soon", "Ask for a specific calendar date or launch window.", "Timeline"),
+        ("fast", "Define measurable speed/delivery expectations or target launch date.", "Timeline"),
+        ("nice", "Clarify aesthetic expectations with concrete references.", "Scope"),
+        ("professional", "Clarify brand tone, layout preferences, and target audience.", "Scope"),
+        ("affordable", "Ask for an explicit budget range or ceiling before scoping.", "Scope"),
+    )
 ]
 
 
-def _find_surrounding_phrase(text: str, word: str) -> str:
-    pattern = re.compile(rf"(?:[^\n.!?]*\b{re.escape(word)}\b[^\n.!?]*)", re.IGNORECASE)
+def _find_surrounding_phrase(text: str, word: str, phrase_re: re.Pattern[str] | None = None) -> str:
+    pattern = phrase_re or re.compile(rf"(?:[^\n.!?]*\b{re.escape(word)}\b[^\n.!?]*)", re.IGNORECASE)
     match = pattern.search(text)
     if match:
         phrase = match.group(0).strip()
@@ -692,16 +780,16 @@ def _mock_extract(
     # Generic rule-based fallback for arbitrary custom inputs / uploaded documents in demo mode
     vague_terms: list[RawVagueTerm] = []
     seen_terms: set[str] = set()
-    for word, note, risk in _VAGUE_PATTERNS:
-        if re.search(rf"\b{re.escape(word)}\b", text, re.IGNORECASE) and word not in seen_terms:
+    for word, note, risk, word_re, phrase_re in _VAGUE_PATTERNS:
+        if word_re.search(text) and word not in seen_terms:
             seen_terms.add(word)
-            phrase = _find_surrounding_phrase(text, word)
+            phrase = _find_surrounding_phrase(text, word, phrase_re)
             vague_terms.append(
                 RawVagueTerm(
                     term=word,
                     surrounding_phrase=phrase,
                     clarification_note=note,
-                    risk_type=risk,  # type: ignore[arg-type]
+                    risk_type=risk,
                 )
             )
 

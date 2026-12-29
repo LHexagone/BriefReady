@@ -25,6 +25,7 @@ interface ReviewPanelProps {
   onQuickResolveTension?: (tensionId: string, choice: 'a' | 'b') => void;
   onAskClientTension?: (tensionId: string) => void;
   onAddExclusion?: (clause: string) => void;
+  onPickVagueChoice?: (term: string, choice: string) => void;
 }
 
 export function ReviewPanel({
@@ -36,6 +37,7 @@ export function ReviewPanel({
   onQuickResolveTension,
   onAskClientTension,
   onAddExclusion,
+  onPickVagueChoice,
 }: ReviewPanelProps) {
   const [showAllReqs, setShowAllReqs] = useState(false);
   const [showQuarantine, setShowQuarantine] = useState(false);
@@ -54,18 +56,19 @@ export function ReviewPanel({
       aria-labelledby="tensions-heading"
       className="panel overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <h2
           id="tensions-heading"
-          className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]"
+          className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]"
         >
           Feasibility Tensions &amp; Risks
         </h2>
 
         <button
           type="button"
+          aria-expanded={showAllReqs}
           onClick={() => setShowAllReqs((v) => !v)}
-          className="inline-flex items-center gap-1 text-xs font-medium transition hover:text-[#e2e6ec]"
+          className="inline-flex items-center gap-1 text-xs font-medium transition hover:text-[var(--text-primary)]"
           style={{ color: 'var(--accent-info)' }}
         >
           <Filter className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -167,9 +170,15 @@ export function ReviewPanel({
                 </p>
 
                 {resolved && (
-                  <div className="mt-2 rounded-[6px] border border-[#6fa889]/30 bg-[#0e1015] px-2.5 py-1.5 text-[11px] text-[#6fa889]">
+                  <div
+                    className="mt-2 rounded-[6px] border bg-[var(--bg-inset)] px-2.5 py-1.5 text-[11px]"
+                    style={{
+                      borderColor: 'var(--border-success)',
+                      color: 'var(--accent-success)',
+                    }}
+                  >
                     <strong>Resolution:</strong> {resolved.resolution_summary}{' '}
-                    <span className="italic text-[#8b95a5]">
+                    <span className="italic text-[var(--text-secondary)]">
                       (&ldquo;{resolved.verified_quote.quote}&rdquo;)
                     </span>
                   </div>
@@ -195,11 +204,11 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_a, end: t.end_a }], t.id)}
-                    className="rounded-full border border-[#363c4d] bg-[#14171e] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[#e2e6ec]"
+                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     &ldquo;{t.quote_a}&rdquo;
                     {t.source_label_a && (
-                      <span className="ml-1 not-italic text-[#7a97bf]">
+                      <span className="ml-1 not-italic" style={{ color: 'var(--accent-info)' }}>
                         ({t.source_label_a})
                       </span>
                     )}
@@ -207,11 +216,11 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_b, end: t.end_b }], t.id)}
-                    className="rounded-full border border-[#363c4d] bg-[#14171e] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[#e2e6ec]"
+                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     &ldquo;{t.quote_b}&rdquo;
                     {t.source_label_b && (
-                      <span className="ml-1 not-italic text-[#7a97bf]">
+                      <span className="ml-1 not-italic" style={{ color: 'var(--accent-info)' }}>
                         ({t.source_label_b})
                       </span>
                     )}
@@ -277,66 +286,79 @@ export function ReviewPanel({
               {data.vague_terms.map((vt) => {
                 const isSelected = activeCardId === vt.id;
                 return (
-                  <button
+                  <div
                     key={vt.id}
-                    type="button"
                     data-connector-card={vt.id}
-                    onClick={() =>
-                      onHighlight([{ start: vt.start_index, end: vt.end_index }], vt.id)
-                    }
-                    className="card flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition hover:border-[#363c4d] sm:flex-row sm:items-center sm:justify-between"
+                    className="card space-y-2 px-3 py-2.5 text-left transition hover:border-[#363c4d]"
                     style={{
                       borderColor: isSelected
                         ? 'var(--accent-info)'
                         : 'var(--border-subtle)',
                     }}
                   >
-                    <div className="flex min-w-0 items-start gap-2 text-xs">
-                      <HelpCircle
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                        strokeWidth={1.75}
-                        style={{ color: 'var(--accent-warning)' }}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0">
-                        <span className="font-semibold text-[#e2e6ec]">
-                          &ldquo;{vt.term}&rdquo;
-                        </span>{' '}
-                        <span className="text-[#8b95a5]">{vt.clarification_note}</span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 pl-5 text-[11px] sm:pl-0">
-                      {vt.source_label && (
-                        <span className="text-[#7a97bf]">{vt.source_label}</span>
-                      )}
-                      <span className="font-medium text-[#636d7e]">
-                        {vt.risk_type} risk
-                      </span>
-                      {!clientView && onAddExclusion && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onAddExclusion(
-                              `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
-                            );
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.stopPropagation();
+                    <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onHighlight([{ start: vt.start_index, end: vt.end_index }], vt.id)
+                        }
+                        className="flex min-w-0 flex-1 items-start gap-2 text-left text-xs"
+                      >
+                        <HelpCircle
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                          strokeWidth={1.75}
+                          style={{ color: 'var(--accent-warning)' }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[#e2e6ec]">
+                            &ldquo;{vt.term}&rdquo;
+                          </span>{' '}
+                          <span className="text-[#8b95a5]">{vt.clarification_note}</span>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-2 pl-5 text-[11px] sm:pl-0">
+                        {vt.source_label && (
+                          <span className="text-[#7a97bf]">{vt.source_label}</span>
+                        )}
+                        <span className="font-medium text-[#636d7e]">
+                          {vt.risk_type} risk
+                        </span>
+                        {!clientView && onAddExclusion && (
+                          <button
+                            type="button"
+                            onClick={() =>
                               onAddExclusion(
                                 `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
-                              );
+                              )
                             }
-                          }}
-                          className="rounded border border-[#363c4d] px-1.5 py-0.5 text-[10px] font-medium text-[#c9ab6b] hover:bg-[#1e222c]"
-                        >
-                          + Boundary Clause
-                        </span>
-                      )}
+                            className="rounded border border-[#363c4d] px-1.5 py-0.5 text-[10px] font-medium text-[#c9ab6b] hover:bg-[#1e222c]"
+                          >
+                            + Boundary Clause
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </button>
+
+                    {!clientView && vt.suggested_choices && vt.suggested_choices.length > 0 && onPickVagueChoice && (
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[#242834]/70 pl-5 pt-2">
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                          Measurable quick-picks:
+                        </span>
+                        {vt.suggested_choices.slice(0, 3).map((choice) => (
+                          <button
+                            key={choice}
+                            type="button"
+                            onClick={() => onPickVagueChoice(vt.term, choice)}
+                            title="Add this measurable option to client questions"
+                            className="rounded-full border border-[#363c4d] bg-[#0e1015] px-2.5 py-0.5 text-[10px] text-[var(--text-secondary)] transition hover:border-[#7a97bf] hover:text-[#e2e6ec]"
+                          >
+                            + {choice}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -353,6 +375,7 @@ export function ReviewPanel({
           <div className="border-t border-[#242834] pt-3">
             <button
               type="button"
+              aria-expanded={showQuarantine}
               onClick={() => setShowQuarantine((v) => !v)}
               className="flex w-full items-center justify-between rounded-[8px] border border-[#9988b8]/30 bg-[#9988b8]/10 px-3 py-2 text-left text-xs font-medium text-[#e2e6ec] transition hover:border-[#9988b8]/55"
             >
@@ -398,7 +421,7 @@ export function ReviewPanel({
                 Verified Requirements
               </span>
               <div
-                className="flex flex-wrap gap-0.5 rounded-[8px] border border-[#242834] bg-[#0e1015] p-[2px]"
+                className="segmented-control"
                 role="group"
                 aria-label="Filter requirements by status"
               >
@@ -412,10 +435,8 @@ export function ReviewPanel({
                       key={status}
                       type="button"
                       onClick={() => setStatusFilter(status)}
-                      className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
-                        statusFilter === status
-                          ? 'bg-[#242834] text-[#e2e6ec]'
-                          : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
+                      className={`segmented-item px-2 py-0.5 ${
+                        statusFilter === status ? 'segmented-item-active' : ''
                       }`}
                     >
                       {status} <span className="opacity-70">({count})</span>
@@ -452,6 +473,11 @@ export function ReviewPanel({
                       }}
                     >
                       <div className="min-w-0">
+                        {req.br_id && (
+                          <span className="mr-1.5 rounded bg-[#0e1015] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#7a97bf]">
+                            {req.br_id}
+                          </span>
+                        )}
                         <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                           {req.type}
                         </span>
@@ -460,6 +486,11 @@ export function ReviewPanel({
                           <span className="ml-2 text-[10px] text-[#7a97bf]">
                             {req.source_label}
                           </span>
+                        )}
+                        {req.acceptance_criteria && (
+                          <p className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+                            {req.acceptance_criteria}
+                          </p>
                         )}
                       </div>
                       <StatusBadge status={req.status} />

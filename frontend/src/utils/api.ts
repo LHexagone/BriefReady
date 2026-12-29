@@ -28,7 +28,7 @@ function createTimeoutController(externalSignal?: AbortSignal, timeoutMs = DEFAU
   const controller = new AbortController();
   let timedOut = false;
 
-  const timer = window.setTimeout(() => {
+  const timer = globalThis.setTimeout(() => {
     timedOut = true;
     controller.abort();
   }, timeoutMs);
@@ -46,7 +46,7 @@ function createTimeoutController(externalSignal?: AbortSignal, timeoutMs = DEFAU
     signal: controller.signal,
     didTimeout: () => timedOut,
     cleanup: () => {
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
       externalSignal?.removeEventListener('abort', onExternalAbort);
     },
   };

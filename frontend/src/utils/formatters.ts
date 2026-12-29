@@ -148,6 +148,7 @@ export function resolveMatchingQuestions(
 export function formatBriefMarkdown(
   fields: EditableBriefField[],
   deliverables: EditableDeliverable[],
+  exclusions: string[] = [],
 ): string {
   const lines: string[] = ['# Project Brief (Draft)', ''];
 
@@ -172,6 +173,14 @@ export function formatBriefMarkdown(
     const marker = d.status === 'Confirmed' ? '[x]' : '[ ]';
     const tag = d.is_builder_added ? 'Builder-Added' : d.status;
     lines.push(`- ${marker} ${d.item} (${tag})`);
+  }
+
+  if (exclusions.length > 0) {
+    lines.push('');
+    lines.push('## Explicit Exclusions (Out of Scope)');
+    for (const ex of exclusions) {
+      lines.push(`- ${ex}`);
+    }
   }
 
   return lines.join('\n').trim();

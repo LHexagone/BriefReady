@@ -108,3 +108,5 @@ def test_verify_resolution_drops_unverified_quotes_and_preserves_notes():
     assert diff.updated_brief_fields[0].field_key == "timeline"
     assert diff.updated_brief_fields[0].has_builder_notes is True
     assert diff.filtered_claims_count == 2
+    assert len(diff.filtered_claims) == 2
+    assert any("tension" in fc.category.lower() for fc in diff.filtered_claims)

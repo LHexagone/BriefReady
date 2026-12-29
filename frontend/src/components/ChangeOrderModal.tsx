@@ -1,16 +1,19 @@
-import { useState } from 'react';
-import { FileCode2, FileDown, GitCompare, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FileCode2, FileDown, GitCompare } from 'lucide-react';
 import type { ScopeLockState } from '../types/brief';
 import {
   downloadTextFile,
   exportChangeOrderPdf,
   formatChangeOrderHtml,
 } from '../utils/exporters';
+import { ModalShell } from './ModalShell';
 
 interface ChangeOrderModalProps {
   open: boolean;
   projectTitle: string;
   scopeLock: ScopeLockState;
+  initialRequestText?: string;
+  initialSummary?: string;
   onClose: () => void;
   onExported?: (msg: string) => void;
 }
@@ -19,6 +22,8 @@ export function ChangeOrderModal({
   open,
   projectTitle,
   scopeLock,
+  initialRequestText,
+  initialSummary,
   onClose,
   onExported,
 }: ChangeOrderModalProps) {
@@ -27,7 +32,11 @@ export function ChangeOrderModal({
   const [costDelta, setCostDelta] = useState('');
   const [timelineDelta, setTimelineDelta] = useState('');
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    if (initialRequestText !== undefined) setNewRequestText(initialRequestText);
+    if (initialSummary !== undefined) setSummary(initialSummary);
+  }, [open, initialRequestText, initialSummary]);
 
   const input = {
     projectTitle,
@@ -42,104 +51,17 @@ export function ChangeOrderModal({
   const canExport = newRequestText.trim().length > 0;
 
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[3px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Log scope change order"
-      onClick={onClose}
-    >
-      <div
-        className="panel w-full max-w-xl space-y-4 p-5 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg border"
-              style={{
-                borderColor: 'var(--border-warning)',
-                backgroundColor: 'var(--tint-warning)',
-                color: 'var(--accent-warning)',
-              }}
-            >
-              <GitCompare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-[#e2e6ec]">
-                Log Scope Change (v1 → v2)
-              </h2>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Locked v1 reference: <span className="font-mono">#{input.v1LockHash.slice(0, 8)}</span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close change order modal"
-            className="rounded p-1 text-[var(--text-secondary)] hover:text-[#e2e6ec]"
-          >
-            <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-              New Client Request (verbatim quote)
-            </label>
-            <textarea
-              rows={3}
-              value={newRequestText}
-              onChange={(e) => setNewRequestText(e.target.value)}
-              placeholder='e.g. "Can we also add Razorpay checkout and a mobile app?"'
-              className="w-full rounded-[8px] border border-[#242834] bg-[#0d0f14] p-2.5 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-              Change Summary
-            </label>
-            <input
-              type="text"
-              value={summary}
-              onChange={(e) => setSummary(e.target.value)}
-              placeholder="Briefly describe the added/changed scope"
-              className="w-full rounded-[8px] border border-[#242834] bg-[#0d0f14] px-3 py-2 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-                Cost Delta (optional)
-              </label>
-              <input
-                type="text"
-                value={costDelta}
-                onChange={(e) => setCostDelta(e.target.value)}
-                placeholder="e.g. +$450 or +₹15,000"
-                className="w-full rounded-[8px] border border-[#242834] bg-[#0d0f14] px-3 py-2 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
-                Timeline Delta (optional)
-              </label>
-              <input
-                type="text"
-                value={timelineDelta}
-                onChange={(e) => setTimelineDelta(e.target.value)}
-                placeholder="e.g. +5 business days"
-                className="w-full rounded-[8px] border border-[#242834] bg-[#0d0f14] px-3 py-2 text-xs text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      title="Log Scope Change (v1 → v2)"
+      subtitle={`Locked v1 reference: #${input.v1LockHash.slice(0, 8)}`}
+      icon={<GitCompare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+      iconTone="warning"
+      maxWidthClass="max-w-xl"
+      ariaLabel="Log scope change order"
+      footer={
+        <>
           <button
             type="button"
             disabled={!canExport}
@@ -168,8 +90,79 @@ export function ChangeOrderModal({
             <FileDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             Export Change Order PDF
           </button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div>
+          <label
+            htmlFor="co-new-request"
+            className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]"
+          >
+            New Client Request (verbatim quote)
+          </label>
+          <textarea
+            id="co-new-request"
+            rows={3}
+            value={newRequestText}
+            onChange={(e) => setNewRequestText(e.target.value)}
+            placeholder='e.g. "Can we also add Razorpay checkout and a mobile app?"'
+            className="input-field w-full p-2.5 text-xs"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="co-summary"
+            className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]"
+          >
+            Change Summary
+          </label>
+          <input
+            id="co-summary"
+            type="text"
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+            placeholder="Briefly describe the added/changed scope"
+            className="input-field w-full px-3 py-2 text-xs"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="co-cost-delta"
+              className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              Cost Delta (optional)
+            </label>
+            <input
+              id="co-cost-delta"
+              type="text"
+              value={costDelta}
+              onChange={(e) => setCostDelta(e.target.value)}
+              placeholder="e.g. +$450 or +₹15,000"
+              className="input-field w-full px-3 py-2 text-xs"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="co-timeline-delta"
+              className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              Timeline Delta (optional)
+            </label>
+            <input
+              id="co-timeline-delta"
+              type="text"
+              value={timelineDelta}
+              onChange={(e) => setTimelineDelta(e.target.value)}
+              placeholder="e.g. +5 business days"
+              className="input-field w-full px-3 py-2 text-xs"
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }

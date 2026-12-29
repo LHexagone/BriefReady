@@ -25,9 +25,11 @@ export function InteractiveBackground() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const mq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReduced = mq?.matches ?? false;
 
     let width = 0;
     let height = 0;
@@ -35,6 +37,33 @@ export function InteractiveBackground() {
     let rafId: number | null = null;
     const baseCanvas = document.createElement('canvas');
     const baseCtx = baseCanvas.getContext('2d');
+    let baseDotRgb: [number, number, number] = [32, 36, 48];
+
+    const parseCssColorToRgb = (color: string): [number, number, number] => {
+      const trimmed = color.trim();
+      if (trimmed.startsWith('#')) {
+        const hex = trimmed.slice(1);
+        if (hex.length === 3) {
+          return [
+            parseInt(hex[0] + hex[0], 16),
+            parseInt(hex[1] + hex[1], 16),
+            parseInt(hex[2] + hex[2], 16),
+          ];
+        }
+        if (hex.length >= 6) {
+          return [
+            parseInt(hex.slice(0, 2), 16),
+            parseInt(hex.slice(2, 4), 16),
+            parseInt(hex.slice(4, 6), 16),
+          ];
+        }
+      }
+      const rgbMatch = trimmed.match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+      if (rgbMatch) {
+        return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+      }
+      return [32, 36, 48];
+    };
 
     let pointerActive = false;
     let pointerAlpha = 0;
@@ -50,7 +79,10 @@ export function InteractiveBackground() {
       baseCanvas.height = Math.round(height * dpr);
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       baseCtx.clearRect(0, 0, width, height);
-      baseCtx.fillStyle = '#202430';
+      const dotColor =
+        getComputedStyle(document.documentElement).getPropertyValue('--bg-dot').trim() || '#202430';
+      baseDotRgb = parseCssColorToRgb(dotColor);
+      baseCtx.fillStyle = dotColor;
 
       const startX = (width % GRID_SPACING) / 2;
       const startY = (height % GRID_SPACING) / 2;
@@ -160,9 +192,9 @@ export function InteractiveBackground() {
               const targetR = 122 + (153 - 122) * purpleMix;
               const targetG = 151 + (136 - 151) * purpleMix;
               const targetB = 191 + (184 - 191) * purpleMix;
-              const cr = Math.round(32 + (targetR - 32) * colorBlend);
-              const cg = Math.round(36 + (targetG - 36) * colorBlend);
-              const cb = Math.round(48 + (targetB - 48) * colorBlend);
+              const cr = Math.round(baseDotRgb[0] + (targetR - baseDotRgb[0]) * colorBlend);
+              const cg = Math.round(baseDotRgb[1] + (targetG - baseDotRgb[1]) * colorBlend);
+              const cb = Math.round(baseDotRgb[2] + (targetB - baseDotRgb[2]) * colorBlend);
               ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
               ctx.beginPath();
               ctx.arc(drawX, drawY, radius, 0, Math.PI * 2);
@@ -244,12 +276,12 @@ export function InteractiveBackground() {
     };
 
     const schedule = () => {
-      if (prefersReduced || rafId !== null) return;
+      if (prefersReduced || document.hidden || rafId !== null) return;
       rafId = window.requestAnimationFrame(tick);
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (prefersReduced) return;
+      if (prefersReduced || document.hidden) return;
       if (!pointerActive) {
         smoothX = e.clientX;
         smoothY = e.clientY;
@@ -266,25 +298,78 @@ export function InteractiveBackground() {
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (prefersReduced) return;
+      if (prefersReduced || document.hidden) return;
       ripples.push({ x: e.clientX, y: e.clientY, start: performance.now() });
       schedule();
     };
 
-    resize();
-    window.addEventListener('resize', resize);
-    if (!prefersReduced) {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        pointerActive = false;
+        pointerAlpha = 0;
+        ripples.length = 0;
+        drawFrame(performance.now());
+      }
+    };
+
+    const bindPointerListeners = () => {
       window.addEventListener('pointermove', onPointerMove, { passive: true });
       window.addEventListener('pointerdown', onPointerDown, { passive: true });
       document.addEventListener('pointerleave', onPointerLeave);
+    };
+
+    const unbindPointerListeners = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerleave', onPointerLeave);
+    };
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      prefersReduced = e.matches;
+      if (prefersReduced) {
+        unbindPointerListeners();
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        pointerActive = false;
+        pointerAlpha = 0;
+        ripples.length = 0;
+        drawFrame(performance.now());
+      } else {
+        bindPointerListeners();
+      }
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    mq?.addEventListener?.('change', onMotionChange);
+    const themeObserver = new MutationObserver(() => {
+      drawStaticGrid();
+      drawFrame(performance.now());
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    if (!prefersReduced) {
+      bindPointerListeners();
     }
 
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      themeObserver.disconnect();
       window.removeEventListener('resize', resize);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('pointerleave', onPointerLeave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      mq?.removeEventListener?.('change', onMotionChange);
+      unbindPointerListeners();
+      baseCanvas.width = 0;
+      baseCanvas.height = 0;
     };
   }, []);
 

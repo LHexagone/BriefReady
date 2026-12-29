@@ -9,8 +9,11 @@ import {
 import {
   buildQaShareUrl,
   buildReplyShareUrl,
+  getShareUrlLengthStatus,
+  parseQaFile,
   parseQaShareHash,
   parseReplyShareHash,
+  serializeQaFile,
 } from '../shareLink';
 import type { EditableDeliverable, EditableQuestion } from '../../types/brief';
 
@@ -56,6 +59,55 @@ describe('Phase 3 upgrades', () => {
     const replyHash = replyUrl.slice(replyUrl.indexOf('#'));
     const parsedReply = parseReplyShareHash(replyHash);
     expect(parsedReply?.answers[0]?.answer).toBe('Jan 15');
+  });
+
+  it('compresses long share payloads, supports legacy uncompressed hashes, and round-trips .briefready-qa.json', () => {
+    const longQuestions: EditableQuestion[] = Array.from({ length: 7 }, (_, i) => ({
+      id: `q-${i + 1}`,
+      priority: i < 4 ? 'P0' : 'P1',
+      question: `Please confirm exact scope, acceptance criteria, and ownership for deliverable module #${i + 1} before kickoff.`,
+      reason: 'Missing concrete specification in the original client message thread.',
+      risk_type: i % 2 === 0 ? 'Scope' : 'Timeline',
+      selected: true,
+    }));
+    const rawUncompressed = btoa(
+      JSON.stringify({
+        title: 'Northwind Bakery Platform',
+        questions: longQuestions.map(({ id, priority, risk_type, question, reason }) => ({
+          id,
+          priority,
+          risk_type,
+          question,
+          reason,
+        })),
+      }),
+    )
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    const compressedUrl = buildQaShareUrl(
+      'Northwind Bakery Platform',
+      longQuestions,
+      'https://briefready.local/',
+    );
+    expect(compressedUrl).toContain('#qa=z.');
+    expect(compressedUrl.length).toBeLessThan(`https://briefready.local/#qa=${rawUncompressed}`.length);
+
+    const parsedCompressed = parseQaShareHash(compressedUrl.slice(compressedUrl.indexOf('#')));
+    expect(parsedCompressed?.questions).toHaveLength(7);
+    expect(parsedCompressed?.questions[6]?.id).toBe('q-7');
+
+    // Backward-compatible decoding of legacy uncompressed hash
+    const parsedLegacy = parseQaShareHash(`#qa=${rawUncompressed}`);
+    expect(parsedLegacy?.title).toBe('Northwind Bakery Platform');
+    expect(parsedLegacy?.questions).toHaveLength(7);
+
+    // Length status helper & file fallback
+    expect(getShareUrlLengthStatus(compressedUrl).length).toBe(compressedUrl.length);
+    const serialized = serializeQaFile('Northwind Bakery Platform', longQuestions);
+    const parsedFile = parseQaFile(serialized);
+    expect(parsedFile?.questions).toHaveLength(7);
+    expect(parseQaFile('invalid')).toBeNull();
   });
 
   it('formats RFC-4180 CSV and valid VCALENDAR ICS exports', () => {

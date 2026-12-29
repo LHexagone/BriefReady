@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   Edit3,
   Eye,
+  Link2,
   Loader2,
   Mail,
   MessageSquare,
@@ -28,8 +31,10 @@ interface QuestionsPanelProps {
   onToggleResolved?: (id: string) => void;
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
-  onCopyQuestions: (format: 'email' | 'chat') => void;
+  onCopyQuestions: (format: 'email' | 'chat', tone: MessageTone) => void;
   onShareQaLink?: () => void;
+  onDownloadQaFile?: () => void;
+  onGoResolve?: () => void;
 }
 
 export function QuestionsPanel({
@@ -46,6 +51,8 @@ export function QuestionsPanel({
   onRemoveQuestion,
   onCopyQuestions,
   onShareQaLink,
+  onDownloadQaFile,
+  onGoResolve,
 }: QuestionsPanelProps) {
   const [format, setFormat] = useState<'email' | 'chat'>('email');
   const [tone, setTone] = useState<MessageTone>('friendly');
@@ -83,9 +90,9 @@ export function QuestionsPanel({
       aria-label="Prioritized client questions"
       className="panel overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
             Client Questions (P0 / P1)
           </h2>
           {resolvedQuestions.length > 0 && (
@@ -107,7 +114,7 @@ export function QuestionsPanel({
               <button
                 type="button"
                 onClick={() => onSelectPreset('all')}
-                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+                className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
               >
                 All
               </button>
@@ -115,7 +122,7 @@ export function QuestionsPanel({
               <button
                 type="button"
                 onClick={() => onSelectPreset('p0')}
-                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+                className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
               >
                 P0 only
               </button>
@@ -123,7 +130,7 @@ export function QuestionsPanel({
               <button
                 type="button"
                 onClick={() => onSelectPreset('none')}
-                className="rounded px-1.5 py-0.5 hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+                className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
               >
                 None
               </button>
@@ -132,16 +139,14 @@ export function QuestionsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]" aria-label="Message tone">
+          <div className="segmented-control" role="group" aria-label="Message tone">
             {(['friendly', 'direct', 'formal'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTone(t)}
-                className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium capitalize transition ${
-                  tone === t
-                    ? 'bg-[#242834] text-[#e2e6ec]'
-                    : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
+                className={`segmented-item px-2 py-0.5 text-[10px] capitalize ${
+                  tone === t ? 'segmented-item-active' : ''
                 }`}
               >
                 {t}
@@ -149,14 +154,12 @@ export function QuestionsPanel({
             ))}
           </div>
 
-          <div className="inline-flex rounded-[8px] border border-[#242834] bg-[#0e1015] p-[3px]">
+          <div className="segmented-control">
             <button
               type="button"
               onClick={() => setFormat('email')}
-              className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
-                format === 'email'
-                  ? 'bg-[#242834] text-[#e2e6ec]'
-                  : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
+              className={`segmented-item px-2 py-0.5 ${
+                format === 'email' ? 'segmented-item-active' : ''
               }`}
             >
               <Mail className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -165,10 +168,8 @@ export function QuestionsPanel({
             <button
               type="button"
               onClick={() => setFormat('chat')}
-              className={`inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition ${
-                format === 'chat'
-                  ? 'bg-[#242834] text-[#e2e6ec]'
-                  : 'text-[var(--text-secondary)] hover:text-[#e2e6ec]'
+              className={`segmented-item px-2 py-0.5 ${
+                format === 'chat' ? 'segmented-item-active' : ''
               }`}
             >
               <MessageSquare className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -185,16 +186,6 @@ export function QuestionsPanel({
             <Plus className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
             Add
           </button>
-          {onShareQaLink && (
-            <button
-              type="button"
-              disabled={selectedCount === 0}
-              onClick={onShareQaLink}
-              className="btn-secondary h-[28px] px-2.5 text-[11px]"
-            >
-              Share Link
-            </button>
-          )}
         </div>
       </div>
 
@@ -357,6 +348,7 @@ export function QuestionsPanel({
         {showAdd && (
           <form onSubmit={handleAdd} className="flex flex-wrap gap-2 border-t border-[#2A2E39] pt-3 sm:flex-nowrap">
             <select
+              aria-label="New question priority"
               value={newQPriority}
               onChange={(e) => setNewQPriority(e.target.value as QuestionPriority)}
               className="rounded-full border border-[#3E4452] bg-[#1B1E26] px-2.5 py-1.5 font-mono text-xs text-[#e2e6ec]"
@@ -366,6 +358,7 @@ export function QuestionsPanel({
             </select>
             <input
               type="text"
+              aria-label="Custom follow-up question"
               value={newQText}
               onChange={(e) => setNewQText(e.target.value)}
               placeholder="Write a polite follow-up question…"
@@ -401,6 +394,7 @@ export function QuestionsPanel({
           <div className="border-t border-[#242834] pt-3">
             <button
               type="button"
+              aria-expanded={showResolved}
               onClick={() => setShowResolved((v) => !v)}
               className="flex w-full items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] hover:text-[#e2e6ec]"
             >
@@ -484,51 +478,89 @@ export function QuestionsPanel({
           </div>
         )}
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#242834] pt-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {onApplyInlineAnswers && answeredCount > 0 && (
+        <div className="mt-2 space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onApplyInlineAnswers && answeredCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isResolving || scopeLocked}
+                  onClick={onApplyInlineAnswers}
+                  className="btn-primary h-[34px]"
+                >
+                  {isResolving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                      Verifying...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      Apply Answers ({answeredCount})
+                    </>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
-                disabled={isResolving || scopeLocked}
-                onClick={onApplyInlineAnswers}
-                className="btn-primary"
+                disabled={selectedCount === 0}
+                onClick={() => onCopyQuestions(format, tone)}
+                className="btn-secondary h-[34px] px-3.5"
               >
-                {isResolving ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
-                    Verifying...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    Apply Answers to Brief ({answeredCount})
-                  </>
-                )}
+                <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                Copy ({format === 'email' ? 'Email' : 'Chat'})
               </button>
-            )}
-            <button
-              type="button"
-              disabled={selectedCount === 0}
-              onClick={() => onCopyQuestions(format)}
-              className="btn-secondary h-[36px] px-3.5"
-            >
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              Copy Questions ({format === 'email' ? 'Email' : 'Chat'})
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPreview((v) => !v)}
-              className="btn-ghost h-[36px] px-2.5 text-xs"
-            >
-              <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-              {showPreview ? 'Hide preview' : 'Preview'}
-            </button>
-          </div>
+              {onShareQaLink && (
+                <button
+                  type="button"
+                  disabled={selectedCount === 0}
+                  onClick={onShareQaLink}
+                  className="btn-secondary h-[34px] px-3"
+                >
+                  <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  Share Link
+                </button>
+              )}
+              {onDownloadQaFile && (
+                <button
+                  type="button"
+                  disabled={selectedCount === 0}
+                  onClick={onDownloadQaFile}
+                  title="Download Q&A file fallback for long threads (.briefready-qa.json)"
+                  className="btn-secondary h-[34px] px-3"
+                >
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  Q&amp;A File
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowPreview((v) => !v)}
+                className="btn-ghost h-[34px] px-2.5 text-xs"
+              >
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                {showPreview ? 'Hide preview' : 'Preview'}
+              </button>
+            </div>
 
-          <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
-            {selectedCount} of {openQuestions.length} open selected
-            {resolvedQuestions.length > 0 ? ` · ${resolvedQuestions.length} resolved` : ''}
-          </span>
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="font-mono text-[var(--text-secondary)] tabular-nums">
+                {selectedCount} of {openQuestions.length} selected
+                {resolvedQuestions.length > 0 ? ` · ${resolvedQuestions.length} resolved` : ''}
+              </span>
+              {onGoResolve && (
+                <button
+                  type="button"
+                  onClick={onGoResolve}
+                  className="inline-flex items-center gap-1 font-medium hover:underline"
+                  style={{ color: 'var(--accent-info)' }}
+                >
+                  Resolve
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </section>

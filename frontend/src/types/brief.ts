@@ -39,6 +39,7 @@ export interface VerifiedQuote {
 
 export interface ExtractedRequirement {
   id: string;
+  br_id?: string | null;
   type: RequirementType;
   status: RequirementStatus;
   risk_type: RiskType;
@@ -48,6 +49,7 @@ export interface ExtractedRequirement {
   end_index: number | null;
   segment_id?: string | null;
   source_label?: string | null;
+  acceptance_criteria?: string | null;
 }
 
 export interface VagueTerm {
@@ -60,6 +62,7 @@ export interface VagueTerm {
   risk_type: RiskType;
   segment_id?: string | null;
   source_label?: string | null;
+  suggested_choices?: string[];
 }
 
 export interface FeasibilityTension {
@@ -101,6 +104,7 @@ export interface DraftBrief {
 
 export interface DeliverableItem {
   id: string;
+  br_id?: string | null;
   item: string;
   status: DeliverableStatus;
   quote: string | null;
@@ -108,6 +112,7 @@ export interface DeliverableItem {
   end_index: number | null;
   segment_id?: string | null;
   source_label?: string | null;
+  acceptance_criteria?: string | null;
 }
 
 export interface ClientQuestion {
@@ -144,6 +149,7 @@ export interface AnalyzeResponse {
   client_questions: ClientQuestion[];
   segments?: SourceSegment[];
   pii_redacted_server_side?: boolean;
+  fallback_used?: boolean;
   filtered_claims?: FilteredClaim[];
   deterministic_checks?: DeterministicCheck[];
 }
@@ -239,7 +245,15 @@ export interface ResolutionDiff {
   still_open_items: string[];
   verified_quotes_count: number;
   filtered_claims_count: number;
+  filtered_claims?: FilteredClaim[];
   reply_source_label: string;
+}
+
+export interface ClientApprovalRecord {
+  approvedBy: string;
+  approvedEmail?: string;
+  approvedAt: string;
+  receiptHash: string;
 }
 
 export interface ScopeLockState {
@@ -247,6 +261,7 @@ export interface ScopeLockState {
   lockedAt: string | null;
   acknowledgedAssumptions: string[];
   lockHash?: string | null;
+  clientApproval?: ClientApprovalRecord | null;
 }
 
 // ---------------------------------------------------------------------------

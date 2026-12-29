@@ -43,12 +43,76 @@ describe('Phase 1 upgrades', () => {
   it('masks and restores PII locally without leaving redacted tokens', () => {
     const raw = 'Hi Sarah, reach me at maya@example.com or 555-123-4567. Our shop in Bengaluru.';
     const res = maskPII(raw);
-    expect(res.maskedText).toContain('[REDACTED EMAIL]');
-    expect(res.maskedText).toContain('[REDACTED PHONE]');
-    expect(res.maskedText).toContain('[REDACTED LOCATION]');
+    expect(res.maskedText).toContain('[REDACTED EMAIL #1]');
+    expect(res.maskedText).toContain('[REDACTED PHONE #1]');
+    expect(res.maskedText).toContain('[REDACTED LOCATION #1]');
     expect(restorePII(res.maskedText, res.replacements)).toContain('maya@example.com');
     expect(restorePII(res.maskedText, res.replacements)).toContain('555-123-4567');
     expect(restorePII(res.maskedText, res.replacements)).toContain('Bengaluru');
+    // Idempotency check
+    const second = maskPII(res.maskedText);
+    expect(second.maskedText).toBe(res.maskedText);
+    expect(second.replacements).toHaveLength(0);
+  });
+
+  it('restores multiple distinct people and locations accurately across separate export fields', () => {
+    const raw = 'Hi Sarah,\nI am Priya. We have a shop in Bengaluru, offices in Austin, TX.';
+    const res = maskPII(raw);
+    expect(res.maskedText).toContain('[REDACTED NAME #1]');
+    expect(res.maskedText).toContain('[REDACTED NAME #2]');
+    expect(res.maskedText).toContain('[REDACTED LOCATION #1]');
+    expect(res.maskedText).toContain('[REDACTED LOCATION #2]');
+
+    const multiFields: EditableBriefField[] = [
+      {
+        key: 'project_title',
+        label: 'Project Title',
+        value: 'Lead: [REDACTED NAME #2] in [REDACTED LOCATION #1]',
+        authorship: 'Client-Stated',
+        supporting_quotes: [],
+        builder_notes: 'Also notify [REDACTED NAME #1]',
+        original_value: 'Lead: [REDACTED NAME #2] in [REDACTED LOCATION #1]',
+        original_authorship: 'Client-Stated',
+      },
+      {
+        key: 'objective',
+        label: 'Objective',
+        value: 'Expand [REDACTED LOCATION #2] store with [REDACTED NAME #1]',
+        authorship: 'Client-Stated',
+        supporting_quotes: [],
+        builder_notes: '',
+        original_value: 'Expand [REDACTED LOCATION #2] store with [REDACTED NAME #1]',
+        original_authorship: 'Client-Stated',
+      },
+    ];
+
+    const md = formatClientReadyMarkdown({
+      data: null,
+      fields: multiFields,
+      deliverables: sampleDeliverables,
+      questions: sampleQuestions,
+      resolvedTensions: {},
+      scopeLock: { locked: false, lockedAt: null, acknowledgedAssumptions: [] },
+      unmaskPii: true,
+      piiReplacements: res.replacements,
+    });
+    expect(md).toContain('Lead: Priya in Austin, TX');
+    expect(md).toContain('Expand Bengaluru store with Sarah');
+    expect(md).toContain('Also notify Sarah');
+
+    const html = formatClientReadyHtml({
+      data: null,
+      fields: multiFields,
+      deliverables: sampleDeliverables,
+      questions: sampleQuestions,
+      resolvedTensions: {},
+      scopeLock: { locked: false, lockedAt: null, acknowledgedAssumptions: [] },
+      unmaskPii: true,
+      piiReplacements: res.replacements,
+    });
+    expect(html).toContain('Lead: Priya in Austin, TX');
+    expect(html).toContain('Expand Bengaluru store with Sarah');
+    expect(html).toContain('Also notify Sarah');
   });
 
   it('numbers HTML export sections strictly sequentially and includes Scope Lock Certificate', () => {
@@ -127,5 +191,35 @@ describe('Phase 1 upgrades', () => {
     expect(formatQuestionsEmail(sampleQuestions, 'direct')).toContain('Must-answer (P0)');
     expect(formatQuestionsEmail(sampleQuestions, 'formal')).toContain('Kind regards');
     expect(formatQuestionsChat(sampleQuestions, 'direct')).toContain('Quick clarifications');
+  });
+
+  it('unmasks PII in HTML supporting quotes and builder notes and avoids undefined CSS vars', () => {
+    const masked = maskPII('Email maya@example.com for our shop in Bengaluru.');
+    const fieldsWithPii: EditableBriefField[] = [
+      {
+        ...sampleFields[0],
+        supporting_quotes: [
+          {
+            quote: 'Email [REDACTED EMAIL] for details',
+            start_index: 0,
+            end_index: 34,
+          },
+        ],
+        builder_notes: 'Confirm with [REDACTED EMAIL] in [REDACTED LOCATION]',
+      },
+    ];
+    const html = formatClientReadyHtml({
+      data: null,
+      fields: fieldsWithPii,
+      deliverables: sampleDeliverables,
+      questions: sampleQuestions,
+      resolvedTensions: {},
+      scopeLock: { locked: false, lockedAt: null, acknowledgedAssumptions: [] },
+      unmaskPii: true,
+      piiReplacements: masked.replacements,
+    });
+    expect(html).toContain('Email maya@example.com for details');
+    expect(html).toContain('Confirm with maya@example.com in Bengaluru');
+    expect(html).not.toContain('var(--slate-bg)');
   });
 });

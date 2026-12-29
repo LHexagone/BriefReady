@@ -117,71 +117,86 @@ export function maskPII(input: string): MaskResult {
   let locationCount = 0;
   const replacements: PiiReplacement[] = [];
 
+  const kindMaps: Record<PiiReplacement['kind'], Map<string, string>> = {
+    email: new Map(),
+    phone: new Map(),
+    name: new Map(),
+    location: new Map(),
+  };
+  const kindLabels: Record<PiiReplacement['kind'], string> = {
+    email: 'EMAIL',
+    phone: 'PHONE',
+    name: 'NAME',
+    location: 'LOCATION',
+  };
+
+  const getToken = (kind: PiiReplacement['kind'], original: string): string => {
+    const key = kind === 'phone' ? original.trim() : original.trim().toLowerCase();
+    const map = kindMaps[kind];
+    const existing = map.get(key);
+    if (existing) return existing;
+    const token = `[REDACTED ${kindLabels[kind]} #${map.size + 1}]`;
+    map.set(key, token);
+    replacements.push({ token, original, kind });
+    return token;
+  };
+
   let text = input;
 
   // Emails
   text = text.replace(EMAIL_REGEX, (match) => {
     emailCount += 1;
-    replacements.push({ token: '[REDACTED EMAIL]', original: match, kind: 'email' });
-    return '[REDACTED EMAIL]';
+    return getToken('email', match);
   });
 
   // Phones
   text = text.replace(PHONE_REGEX, (match) => {
     phoneCount += 1;
-    replacements.push({ token: '[REDACTED PHONE]', original: match, kind: 'phone' });
-    return '[REDACTED PHONE]';
+    return getToken('phone', match);
   });
 
   // Locations (street addresses -> City, ST ZIP -> contextual phrases)
   text = text.replace(STREET_ADDRESS_REGEX, (match) => {
     if (containsRedactedToken(match)) return match;
     locationCount += 1;
-    replacements.push({ token: '[REDACTED LOCATION]', original: match, kind: 'location' });
-    return '[REDACTED LOCATION]';
+    return getToken('location', match);
   });
 
   text = text.replace(CITY_REGION_REGEX, (match, city: string) => {
     if (containsRedactedToken(match) || isSafePhrase(city)) return match;
     locationCount += 1;
-    replacements.push({ token: '[REDACTED LOCATION]', original: match, kind: 'location' });
-    return '[REDACTED LOCATION]';
+    return getToken('location', match);
   });
 
   text = text.replace(CONTEXT_LOCATION_REGEX, (match, prefix: string, place: string) => {
     if (containsRedactedToken(place) || isSafePhrase(place)) return match;
     locationCount += 1;
-    replacements.push({ token: '[REDACTED LOCATION]', original: place, kind: 'location' });
-    return `${prefix} [REDACTED LOCATION]`;
+    return `${prefix} ${getToken('location', place)}`;
   });
 
   // Names (honorifics -> greetings -> intros -> sign-offs)
   text = text.replace(HONORIFIC_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
-    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
-    return `${prefix} [REDACTED NAME]`;
+    return `${prefix} ${getToken('name', name)}`;
   });
 
   text = text.replace(GREETING_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
-    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
-    return `${prefix} [REDACTED NAME]`;
+    return `${prefix} ${getToken('name', name)}`;
   });
 
   text = text.replace(INTRO_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
-    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
-    return `${prefix} [REDACTED NAME]`;
+    return `${prefix} ${getToken('name', name)}`;
   });
 
   text = text.replace(SIGNOFF_NAME_REGEX, (match, prefix: string, name: string) => {
     if (containsRedactedToken(name) || isSafePhrase(name)) return match;
     nameCount += 1;
-    replacements.push({ token: '[REDACTED NAME]', original: name, kind: 'name' });
-    return `${prefix}[REDACTED NAME]`;
+    return `${prefix}${getToken('name', name)}`;
   });
 
   return { maskedText: text, emailCount, phoneCount, nameCount, locationCount, replacements };
@@ -189,21 +204,51 @@ export function maskPII(input: string): MaskResult {
 
 /**
  * Restores redacted PII tokens strictly in the browser using the in-memory replacement map
- * produced by `maskPII`. Useful for client-ready exports without ever sending PII to the LLM.
+ * produced by `maskPII`. Supports exact indexed token lookup (`#1`, `#2`, ...) as well as
+ * backward-compatible fallback for legacy unindexed `[REDACTED ...]` tokens.
  */
 export function restorePII(text: string, replacements: PiiReplacement[]): string {
   if (!text || replacements.length === 0) return text;
-  const queues: Record<string, string[]> = {};
+  const byToken = new Map<string, string>();
+  const firstByKind: Partial<Record<PiiReplacement['kind'], string>> = {};
+  const legacyQueues: Record<string, string[]> = {};
+
   for (const r of replacements) {
-    if (!queues[r.token]) queues[r.token] = [];
-    queues[r.token].push(r.original);
+    byToken.set(r.token, r.original);
+    if (!firstByKind[r.kind]) {
+      firstByKind[r.kind] = r.original;
+    }
+    if (!/#\d+\]$/.test(r.token)) {
+      if (!legacyQueues[r.token]) legacyQueues[r.token] = [];
+      legacyQueues[r.token].push(r.original);
+    }
   }
-  return text.replace(
-    /\[REDACTED (?:EMAIL|PHONE|NAME|LOCATION)\]/g,
-    (token) => {
-      const q = queues[token];
-      if (!q || q.length === 0) return token;
-      return q.length === 1 ? q[0] : (q.shift() ?? token);
+
+  const labelToKind: Record<string, PiiReplacement['kind']> = {
+    EMAIL: 'email',
+    PHONE: 'phone',
+    NAME: 'name',
+    LOCATION: 'location',
+  };
+
+  // 1. Exact lookup for indexed tokens
+  let restored = text.replace(
+    /\[REDACTED (?:EMAIL|PHONE|NAME|LOCATION) #\d+\]/g,
+    (token) => byToken.get(token) ?? token,
+  );
+
+  // 2. Backward-compatible fallback for legacy unindexed tokens
+  restored = restored.replace(
+    /\[REDACTED (EMAIL|PHONE|NAME|LOCATION)\]/g,
+    (token, label: string) => {
+      const q = legacyQueues[token];
+      if (q && q.length > 0) {
+        return q.length === 1 ? q[0] : (q.shift() ?? token);
+      }
+      const kind = labelToKind[label];
+      return (kind && firstByKind[kind]) || token;
     },
   );
+
+  return restored;
 }

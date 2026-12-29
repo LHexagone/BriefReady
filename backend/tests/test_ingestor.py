@@ -1,9 +1,14 @@
 """Unit tests for Improvement 1: multi-document ingestion, thread parsing, and PII redaction."""
 
 import io
+import zipfile
 
 import pytest
-from docx import Document
+
+try:
+    from docx import Document
+except ImportError:
+    Document = None  # type: ignore[assignment]
 
 from app.ingestor import (
     IngestionError,
@@ -45,18 +50,40 @@ def test_parse_email_and_chat_fallback():
     assert single[0]["source_label"] == "Client Message"
 
 
-def test_extract_docx_paragraphs_and_tables():
-    doc = Document()
-    doc.add_paragraph("Project brief for Acme Corp.")
-    table = doc.add_table(rows=2, cols=2)
-    table.cell(0, 0).text = "Scope"
-    table.cell(0, 1).text = "5-page website"
-    table.cell(1, 0).text = "Deadline"
-    table.cell(1, 1).text = "June 30"
-
+def _build_sample_docx_bytes() -> bytes:
     buf = io.BytesIO()
-    doc.save(buf)
-    segs = extract_docx_segments(buf.getvalue(), "brief.docx")
+    if Document is not None:
+        doc = Document()
+        doc.add_paragraph("Project brief for Acme Corp.")
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Scope"
+        table.cell(0, 1).text = "5-page website"
+        table.cell(1, 0).text = "Deadline"
+        table.cell(1, 1).text = "June 30"
+        doc.save(buf)
+        return buf.getvalue()
+
+    document_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        "<w:p><w:r><w:t>Project brief for Acme Corp.</w:t></w:r></w:p>"
+        "<w:tbl>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Scope</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>5-page website</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Deadline</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>June 30</w:t></w:r></w:p></w:tc></w:tr>"
+        "</w:tbl>"
+        "</w:body>"
+        "</w:document>"
+    )
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", document_xml)
+    return buf.getvalue()
+
+
+def test_extract_docx_paragraphs_and_tables():
+    segs = extract_docx_segments(_build_sample_docx_bytes(), "brief.docx")
     combined = "\n".join(s["text"] for s in segs)
     assert "Project brief for Acme Corp." in combined
     assert "5-page website" in combined
@@ -93,8 +120,8 @@ def test_pii_redactor_idempotent_and_preserves_project_terms():
     )
     redacted, count = redact_pii(sample)
     assert count >= 3
-    assert "[REDACTED EMAIL]" in redacted
-    assert "[REDACTED PHONE]" in redacted
+    assert "[REDACTED EMAIL #1]" in redacted
+    assert "[REDACTED PHONE #1]" in redacted
     assert "5-page website" in redacted
     assert "$2,500" in redacted
 

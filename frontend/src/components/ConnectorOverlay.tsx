@@ -71,16 +71,27 @@ export function ConnectorOverlay({
 
       const dx = Math.max(40, (x2 - x1) * 0.55);
       const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-      setCurve({ d, x1, y1, x2, y2 });
+      setCurve((prev) => (prev && prev.d === d ? prev : { d, x1, y1, x2, y2 }));
     };
 
-    const raf = window.requestAnimationFrame(compute);
-    window.addEventListener('resize', compute);
-    window.addEventListener('scroll', compute, true);
+    let rafId: number | null = window.requestAnimationFrame(() => {
+      rafId = null;
+      compute();
+    });
+    const scheduleCompute = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        compute();
+      });
+    };
+
+    window.addEventListener('resize', scheduleCompute);
+    window.addEventListener('scroll', scheduleCompute, true);
     return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener('resize', compute);
-      window.removeEventListener('scroll', compute, true);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleCompute);
+      window.removeEventListener('scroll', scheduleCompute, true);
     };
   }, [containerRef, activeCardId, activeKey]);
 

@@ -7,12 +7,16 @@ Never logs client message or document contents.
 
 import io
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from email import policy as email_policy
 from email.parser import BytesParser
 from pathlib import Path
 from typing import Any
 
+from app.config import settings
 from app.pii_redactor import redact_pii
+from app.sanitizer import normalize_newlines
 from app.schemas import SourceSegment
 
 SUPPORTED_EXTENSIONS = frozenset({".pdf", ".docx", ".txt", ".md", ".eml"})
@@ -38,6 +42,11 @@ _NON_SPEAKER_LABELS = frozenset(
 )
 
 
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_MULTI_WHITESPACE_RE = re.compile(r"\s+")
+_WORD_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+
+
 class IngestionError(ValueError):
     """Structured user-facing ingestion error with HTTP status code."""
 
@@ -46,8 +55,21 @@ class IngestionError(ValueError):
         self.status_code = status_code
 
 
-def _normalize_newlines(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+def _make_segment(
+    *,
+    source_label: str,
+    text: str,
+    speaker: str | None = None,
+    timestamp_optional: str | None = None,
+    page_number_optional: int | None = None,
+) -> dict[str, Any]:
+    return {
+        "source_label": source_label,
+        "speaker": speaker,
+        "timestamp_optional": timestamp_optional,
+        "page_number_optional": page_number_optional,
+        "text": text,
+    }
 
 
 def _clean_speaker_label(raw: str) -> str:
@@ -62,21 +84,22 @@ def parse_thread_segments(text: str, source_prefix: str | None = None) -> list[d
 
     Falls back cleanly to a single segment if no multi-message markers are found.
     """
-    normalized = _normalize_newlines(text).strip()
+    normalized = normalize_newlines(text).strip()
     if not normalized:
         return []
 
     lines = normalized.split("\n")
 
     # 1. WhatsApp thread detection
-    whatsapp_hits = [i for i, line in enumerate(lines) if _WHATSAPP_RE.match(line.strip())]
+    whatsapp_hits: list[tuple[int, re.Match[str]]] = []
+    for i, line in enumerate(lines):
+        m = _WHATSAPP_RE.match(line.strip())
+        if m:
+            whatsapp_hits.append((i, m))
     if len(whatsapp_hits) >= 2:
         segments: list[dict[str, Any]] = []
-        for idx, start_line in enumerate(whatsapp_hits):
-            end_line = whatsapp_hits[idx + 1] if idx + 1 < len(whatsapp_hits) else len(lines)
-            first_match = _WHATSAPP_RE.match(lines[start_line].strip())
-            if not first_match:
-                continue
+        for idx, (start_line, first_match) in enumerate(whatsapp_hits):
+            end_line = whatsapp_hits[idx + 1][0] if idx + 1 < len(whatsapp_hits) else len(lines)
             timestamp, speaker_raw, first_body = first_match.groups()
             speaker = _clean_speaker_label(speaker_raw)
             body_lines = [first_body] + lines[start_line + 1 : end_line]
@@ -86,13 +109,12 @@ def parse_thread_segments(text: str, source_prefix: str | None = None) -> list[d
             label_base = f"Message {len(segments) + 1} — {speaker}"
             source_label = f"{source_prefix} · {label_base}" if source_prefix else label_base
             segments.append(
-                {
-                    "source_label": source_label,
-                    "speaker": speaker,
-                    "timestamp_optional": timestamp.strip(),
-                    "page_number_optional": None,
-                    "text": body,
-                }
+                _make_segment(
+                    source_label=source_label,
+                    speaker=speaker,
+                    timestamp_optional=timestamp.strip(),
+                    text=body,
+                )
             )
         if segments:
             return segments
@@ -127,13 +149,11 @@ def parse_thread_segments(text: str, source_prefix: str | None = None) -> list[d
             label_base = f"Message {len(segments) + 1} — {who}"
             source_label = f"{source_prefix} · {label_base}" if source_prefix else label_base
             segments.append(
-                {
-                    "source_label": source_label,
-                    "speaker": who,
-                    "timestamp_optional": None,
-                    "page_number_optional": None,
-                    "text": body,
-                }
+                _make_segment(
+                    source_label=source_label,
+                    speaker=who,
+                    text=body,
+                )
             )
         if len(segments) >= 2:
             return segments
@@ -163,27 +183,17 @@ def parse_thread_segments(text: str, source_prefix: str | None = None) -> list[d
             label_base = f"Message {len(segments) + 1} — {speaker}"
             source_label = f"{source_prefix} · {label_base}" if source_prefix else label_base
             segments.append(
-                {
-                    "source_label": source_label,
-                    "speaker": speaker,
-                    "timestamp_optional": None,
-                    "page_number_optional": None,
-                    "text": body,
-                }
+                _make_segment(
+                    source_label=source_label,
+                    speaker=speaker,
+                    text=body,
+                )
             )
         if len(segments) >= 2:
             return segments
 
     # Fallback: single segment
-    return [
-        {
-            "source_label": source_prefix or "Client Message",
-            "speaker": None,
-            "timestamp_optional": None,
-            "page_number_optional": None,
-            "text": normalized,
-        }
-    ]
+    return [_make_segment(source_label=source_prefix or "Client Message", text=normalized)]
 
 
 def extract_pdf_segments(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
@@ -205,23 +215,29 @@ def extract_pdf_segments(file_bytes: bytes, filename: str) -> list[dict[str, Any
         )
 
     segments: list[dict[str, Any]] = []
+    extracted_chars = 0
+    max_extracted_chars = settings.max_upload_chars * 2
     for page_idx, page in enumerate(reader.pages, start=1):
         try:
-            page_text = _normalize_newlines(page.extract_text() or "").strip()
+            page_text = normalize_newlines(page.extract_text() or "").strip()
         except Exception as exc:
             raise IngestionError(
                 f"Could not extract text from page {page_idx} of '{filename}'.",
                 status_code=422,
             ) from exc
         if page_text:
+            extracted_chars += len(page_text)
+            if extracted_chars > max_extracted_chars:
+                raise IngestionError(
+                    f"'{filename}' contains too much text to review (exceeds {settings.max_upload_chars:,} character limit).",
+                    status_code=422,
+                )
             segments.append(
-                {
-                    "source_label": f"{filename} — Page {page_idx}",
-                    "speaker": None,
-                    "timestamp_optional": None,
-                    "page_number_optional": page_idx,
-                    "text": page_text,
-                }
+                _make_segment(
+                    source_label=f"{filename} — Page {page_idx}",
+                    page_number_optional=page_idx,
+                    text=page_text,
+                )
             )
 
     if not segments:
@@ -234,31 +250,73 @@ def extract_pdf_segments(file_bytes: bytes, filename: str) -> list[dict[str, Any
     return segments
 
 
-def extract_docx_segments(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
-    """Extract paragraphs and table rows from a DOCX document using python-docx."""
-    from docx import Document
-
+def _extract_docx_parts_stdlib(file_bytes: bytes, filename: str) -> list[str]:
+    """Fallback DOCX text extractor using stdlib zipfile + ElementTree when python-docx/lxml is unavailable."""
     try:
-        doc = Document(io.BytesIO(file_bytes))
-    except Exception as exc:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            xml_bytes = zf.read("word/document.xml")
+        root = ET.fromstring(xml_bytes)
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
         raise IngestionError(
             f"Could not read '{filename}'. The DOCX file appears to be corrupted or malformed.",
             status_code=422,
         ) from exc
 
+    body = root.find("w:body", _WORD_NS)
+    if body is None:
+        return []
+
+    def _paragraph_text(p_elem: ET.Element) -> str:
+        return "".join(t.text or "" for t in p_elem.findall(".//w:t", _WORD_NS)).strip()
+
     parts: list[str] = []
-    for para in doc.paragraphs:
-        t = para.text.strip()
-        if t:
-            parts.append(t)
+    for child in body:
+        if child.tag == f"{{{_WORD_NS['w']}}}p":
+            txt = _paragraph_text(child)
+            if txt:
+                parts.append(txt)
+        elif child.tag == f"{{{_WORD_NS['w']}}}tbl":
+            for tr in child.findall("w:tr", _WORD_NS):
+                cells: list[str] = []
+                for tc in tr.findall("w:tc", _WORD_NS):
+                    cell_text = "\n".join(
+                        pt for pt in (_paragraph_text(p) for p in tc.findall("w:p", _WORD_NS)) if pt
+                    ).strip()
+                    if cell_text:
+                        cells.append(cell_text)
+                if cells:
+                    parts.append(" | ".join(cells))
+    return parts
 
-    for table in doc.tables:
-        for row in table.rows:
-            cells = [c.text.strip() for c in row.cells if c.text.strip()]
-            if cells:
-                parts.append(" | ".join(cells))
 
-    combined = _normalize_newlines("\n".join(parts)).strip()
+def extract_docx_segments(file_bytes: bytes, filename: str) -> list[dict[str, Any]]:
+    """Extract paragraphs and table rows from a DOCX document using python-docx (with stdlib fallback)."""
+    parts: list[str] = []
+    try:
+        from docx import Document
+    except ImportError:
+        parts = _extract_docx_parts_stdlib(file_bytes, filename)
+    else:
+        try:
+            doc = Document(io.BytesIO(file_bytes))
+        except Exception as exc:
+            raise IngestionError(
+                f"Could not read '{filename}'. The DOCX file appears to be corrupted or malformed.",
+                status_code=422,
+            ) from exc
+
+        for para in doc.paragraphs:
+            t = para.text.strip()
+            if t:
+                parts.append(t)
+
+        for table in doc.tables:
+            for row in table.rows:
+                cells = [c.text.strip() for c in row.cells if c.text.strip()]
+                if cells:
+                    parts.append(" | ".join(cells))
+
+    combined = normalize_newlines("\n".join(parts)).strip()
     if not combined:
         raise IngestionError(
             f"'{filename}' contains no extractable text.",
@@ -283,16 +341,22 @@ def extract_eml_segments(content: bytes, filename: str) -> list[dict[str, Any]]:
     subject = str(msg.get("Subject", "")).strip()
 
     body = ""
-    text_part = msg.get_body(preferencelist=("plain", "html"))
-    if text_part is not None:
-        raw_body = text_part.get_content()
-        if isinstance(raw_body, bytes):
-            raw_body = raw_body.decode("utf-8", errors="replace")
-        if text_part.get_content_type() == "text/html":
-            body = re.sub(r"<[^>]+>", " ", str(raw_body))
-            body = re.sub(r"\s+", " ", body).strip()
-        else:
-            body = _normalize_newlines(str(raw_body)).strip()
+    try:
+        text_part = msg.get_body(preferencelist=("plain", "html"))
+        if text_part is not None:
+            raw_body = text_part.get_content()
+            if isinstance(raw_body, bytes):
+                raw_body = raw_body.decode("utf-8", errors="replace")
+            if text_part.get_content_type() == "text/html":
+                body = _HTML_TAG_RE.sub(" ", str(raw_body))
+                body = _MULTI_WHITESPACE_RE.sub(" ", body).strip()
+            else:
+                body = normalize_newlines(str(raw_body)).strip()
+    except Exception as exc:
+        raise IngestionError(
+            f"Could not decode email body in '{filename}'. Please ensure it is a valid .eml file.",
+            status_code=422,
+        ) from exc
 
     if not body:
         raise IngestionError(
@@ -372,7 +436,7 @@ def build_canonical_corpus(
     total_redactions = 0
 
     for seg in raw_segments:
-        text = _normalize_newlines(str(seg.get("text", ""))).strip()
+        text = normalize_newlines(str(seg.get("text", ""))).strip()
         if not text:
             continue
         if mask_pii:

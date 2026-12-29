@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   HelpCircle,
@@ -12,7 +11,6 @@ import {
 } from 'lucide-react';
 import type {
   Authorship,
-  QuestionPriority,
   RequirementStatus,
   RiskType,
 } from '../types/brief';
@@ -20,170 +18,140 @@ import type {
 const PILL_BASE =
   'inline-flex h-[22px] items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none whitespace-nowrap';
 
+type PillTone = 'success' | 'warning' | 'danger' | 'ai' | 'info' | 'neutral';
+
+const PILL_TONE_STYLES: Record<PillTone, React.CSSProperties> = {
+  success: {
+    color: 'var(--accent-success)',
+    borderColor: 'var(--border-success)',
+    backgroundColor: 'var(--tint-success)',
+  },
+  warning: {
+    color: 'var(--accent-warning)',
+    borderColor: 'var(--border-warning)',
+    backgroundColor: 'var(--tint-warning)',
+  },
+  danger: {
+    color: 'var(--accent-danger)',
+    borderColor: 'var(--border-danger)',
+    backgroundColor: 'var(--tint-danger)',
+  },
+  ai: {
+    color: 'var(--accent-ai)',
+    borderColor: 'var(--border-ai)',
+    backgroundColor: 'var(--tint-ai)',
+  },
+  info: {
+    color: 'var(--accent-info)',
+    borderColor: 'var(--border-info)',
+    backgroundColor: 'var(--tint-info)',
+  },
+  neutral: {
+    color: 'var(--text-secondary)',
+    borderColor: 'var(--border-strong)',
+    backgroundColor: 'var(--bg-card)',
+  },
+};
+
+function Pill({
+  tone,
+  icon,
+  label,
+}: {
+  tone: PillTone;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <span className={PILL_BASE} style={PILL_TONE_STYLES[tone]}>
+      {icon}
+      {label}
+    </span>
+  );
+}
+
+const ICON_CLS = 'h-3 w-3';
+
 export function StatusBadge({ status }: { status: RequirementStatus }) {
   if (status === 'Confirmed') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-success)',
-          borderColor: 'var(--border-success)',
-          backgroundColor: 'var(--tint-success)',
-        }}
-      >
-        <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Confirmed
-      </span>
+      <Pill
+        tone="success"
+        icon={<CheckCircle2 className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Confirmed"
+      />
     );
   }
   if (status === 'Unclear') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-warning)',
-          borderColor: 'var(--border-warning)',
-          backgroundColor: 'var(--tint-warning)',
-        }}
-      >
-        <HelpCircle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Unclear
-      </span>
+      <Pill
+        tone="warning"
+        icon={<HelpCircle className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Unclear"
+      />
     );
   }
   return (
-    <span
-      className={PILL_BASE}
-      style={{
-        color: 'var(--text-secondary)',
-        borderColor: 'var(--border-strong)',
-        backgroundColor: 'var(--bg-card)',
-      }}
-    >
-      <MinusCircle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-      Missing
-    </span>
+    <Pill
+      tone="neutral"
+      icon={<MinusCircle className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+      label="Missing"
+    />
   );
 }
 
 export function RiskBadge({ risk }: { risk: RiskType }) {
   if (risk === 'Timeline') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-danger)',
-          borderColor: 'var(--border-danger)',
-          backgroundColor: 'var(--tint-danger)',
-        }}
-      >
-        <Clock className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Timeline Risk
-      </span>
+      <Pill
+        tone="danger"
+        icon={<Clock className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Timeline Risk"
+      />
     );
   }
   if (risk === 'Ownership') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-ai)',
-          borderColor: 'var(--border-ai)',
-          backgroundColor: 'var(--tint-ai)',
-        }}
-      >
-        <UserCheck className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Ownership Risk
-      </span>
+      <Pill
+        tone="ai"
+        icon={<UserCheck className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Ownership Risk"
+      />
     );
   }
   return (
-    <span
-      className={PILL_BASE}
-      style={{
-        color: 'var(--accent-info)',
-        borderColor: 'var(--border-info)',
-        backgroundColor: 'var(--tint-info)',
-      }}
-    >
-      <Layers className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-      Scope Risk
-    </span>
+    <Pill
+      tone="info"
+      icon={<Layers className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+      label="Scope Risk"
+    />
   );
 }
 
 export function AuthorshipBadge({ authorship }: { authorship: Authorship }) {
   if (authorship === 'Client-Stated') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-success)',
-          borderColor: 'var(--border-success)',
-          backgroundColor: 'var(--tint-success)',
-        }}
-      >
-        <Quote className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Client-Stated
-      </span>
+      <Pill
+        tone="success"
+        icon={<Quote className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Client-Stated"
+      />
     );
   }
   if (authorship === 'Builder-Added') {
     return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-ai)',
-          borderColor: 'var(--border-ai)',
-          backgroundColor: 'var(--tint-ai)',
-        }}
-      >
-        <PenLine className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        Builder-Added
-      </span>
+      <Pill
+        tone="ai"
+        icon={<PenLine className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+        label="Builder-Added"
+      />
     );
   }
   return (
-    <span
-      className={PILL_BASE}
-      style={{
-        color: 'var(--text-secondary)',
-        borderColor: 'var(--border-strong)',
-        backgroundColor: 'var(--bg-card)',
-      }}
-    >
-      <Lock className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-      To be confirmed
-    </span>
-  );
-}
-
-export function PriorityBadge({ priority }: { priority: QuestionPriority }) {
-  if (priority === 'P0') {
-    return (
-      <span
-        className={PILL_BASE}
-        style={{
-          color: 'var(--accent-danger)',
-          borderColor: 'var(--border-danger)',
-          backgroundColor: 'var(--tint-danger)',
-        }}
-      >
-        <AlertTriangle className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
-        P0 • Must-Answer
-      </span>
-    );
-  }
-  return (
-    <span
-      className={PILL_BASE}
-      style={{
-        color: 'var(--text-secondary)',
-        borderColor: 'var(--border-strong)',
-        backgroundColor: 'var(--bg-card)',
-      }}
-    >
-      P1 • Good-to-Know
-    </span>
+    <Pill
+      tone="neutral"
+      icon={<Lock className={ICON_CLS} strokeWidth={1.5} aria-hidden="true" />}
+      label="To be confirmed"
+    />
   );
 }

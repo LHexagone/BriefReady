@@ -152,6 +152,10 @@ export function QuoteHighlighter({
     () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true),
   );
 
+  const hasRedactedTokens = useMemo(
+    () => new RegExp(PII_TOKEN_REGEX.source).test(data.normalized_text),
+    [data.normalized_text],
+  );
   const piiPreview = useMemo(
     () => (maskEnabled ? maskPII(data.normalized_text) : null),
     [data.normalized_text, maskEnabled],
@@ -243,14 +247,47 @@ export function QuoteHighlighter({
   const sourceGroups = data.segments ?? [];
   const hasMultipleSegments = sourceGroups.length > 1;
 
+  const groupedSegments = useMemo(
+    () =>
+      hasMultipleSegments
+        ? sourceGroups.map((group) => {
+            const localMarks: RawMark[] = allMarks
+              .filter(
+                (m) => m.start < group.char_offset_end && m.end > group.char_offset_start,
+              )
+              .map((m) => ({
+                ...m,
+                start: Math.max(0, m.start - group.char_offset_start),
+                end: Math.min(group.text.length, m.end - group.char_offset_start),
+              }));
+            const localActive: HighlightSpan[] = activeSpans
+              .filter(
+                (a) => a.start < group.char_offset_end && a.end > group.char_offset_start,
+              )
+              .map((a) => ({
+                start: Math.max(0, a.start - group.char_offset_start),
+                end: Math.min(group.text.length, a.end - group.char_offset_start),
+              }));
+            return {
+              group,
+              groupSegs: buildSegments(group.text, localMarks, localActive),
+            };
+          })
+        : [],
+    [hasMultipleSegments, sourceGroups, allMarks, activeSpans],
+  );
+
   useEffect(() => {
-    if (activeSpans.length > 0) {
+    if (activeSpans.length === 0) return;
+    if (!mobileOpen) {
       setMobileOpen(true);
-      if (activeRef.current) {
-        activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      return;
     }
-  }, [activeSpans]);
+    const raf = window.requestAnimationFrame(() => {
+      activeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeSpans, mobileOpen]);
 
   let assignedActiveRef = false;
 
@@ -328,13 +365,13 @@ export function QuoteHighlighter({
       className="panel flex flex-col overflow-hidden lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-5.5rem)]"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
+          <h2 className="whitespace-nowrap text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
             Client Request
           </h2>
           {hasMultipleSegments && (
-            <span className="rounded-full border border-[#363c4d] bg-[#1a1d25] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+            <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
               {sourceGroups.length} segments
             </span>
           )}
@@ -343,7 +380,7 @@ export function QuoteHighlighter({
             onClick={onCopyOriginal}
             title="Copy message text"
             aria-label="Copy original client request"
-            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[#1a1d25] hover:text-[#e2e6ec]"
+            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -362,16 +399,26 @@ export function QuoteHighlighter({
               }
             }}
             aria-label="Switch sample client message"
-            className="h-[28px] cursor-pointer rounded-full border border-[#363c4d] bg-[#1a1d25] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] focus:border-[#7a97bf] focus:outline-none"
+            className="h-[28px] cursor-pointer rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] focus:border-[var(--accent-info)] focus:outline-none"
           >
             <option value="" disabled>
               Load sample…
             </option>
-            {SAMPLE_MESSAGES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
+            {(['threads', 'briefs', 'edge-cases'] as const).map((cat) => {
+              const items = SAMPLE_MESSAGES.filter((s) => s.category === cat);
+              if (items.length === 0) return null;
+              const label =
+                cat === 'threads' ? 'Threads' : cat === 'briefs' ? 'Briefs' : 'Edge Cases';
+              return (
+                <optgroup key={cat} label={label}>
+                  {items.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
             <option value="paste">+ Paste / Upload…</option>
           </select>
 
@@ -404,7 +451,7 @@ export function QuoteHighlighter({
 
       <div className={`${mobileOpen ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col lg:flex`}>
         {/* Legend + Linked quote pill + Edit */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] bg-[#1a1d25]/70 px-4 py-2 text-[11px] font-medium text-[#8b95a5]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-4 py-2 text-[11px] font-medium text-[var(--text-secondary)]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-success)' }} />
@@ -454,7 +501,7 @@ export function QuoteHighlighter({
           data-quote-scroll-container="true"
           className="min-h-0 max-h-72 flex-1 overflow-y-auto p-4 lg:max-h-[calc(100vh-14.5rem)]"
         >
-          {(data.pii_redacted_server_side || (maskEnabled && totalRedacted > 0)) && (
+          {(data.pii_redacted_server_side || hasRedactedTokens || (maskEnabled && totalRedacted > 0)) && (
             <div
               className="mb-3 flex items-center gap-2 rounded-[8px] border border-[#242834] px-3 py-1.5 text-[11px]"
               style={{
@@ -466,41 +513,22 @@ export function QuoteHighlighter({
               <span>
                 {data.pii_redacted_server_side
                   ? 'Uploaded file PII redacted in-memory before analysis.'
-                  : 'Personal info masked locally in this view.'}
+                  : hasRedactedTokens
+                    ? 'Personal info masked locally before analysis.'
+                    : 'PII masking is ON for your next review — re-run to redact personal info in this message.'}
               </span>
             </div>
           )}
           {hasMultipleSegments ? (
             <div className="space-y-3">
-              {sourceGroups.map((group) => {
-                const localMarks: RawMark[] = allMarks
-                  .filter(
-                    (m) =>
-                      m.start < group.char_offset_end && m.end > group.char_offset_start,
-                  )
-                  .map((m) => ({
-                    ...m,
-                    start: Math.max(0, m.start - group.char_offset_start),
-                    end: Math.min(group.text.length, m.end - group.char_offset_start),
-                  }));
-                const localActive: HighlightSpan[] = activeSpans
-                  .filter(
-                    (a) =>
-                      a.start < group.char_offset_end && a.end > group.char_offset_start,
-                  )
-                  .map((a) => ({
-                    start: Math.max(0, a.start - group.char_offset_start),
-                    end: Math.min(group.text.length, a.end - group.char_offset_start),
-                  }));
-                const groupSegs = buildSegments(group.text, localMarks, localActive);
-                return (
+              {groupedSegments.map(({ group, groupSegs }) => (
                   <div
                     key={group.segment_id}
                     data-segment-id={group.segment_id}
-                    className="rounded-[10px] border border-[#242834] bg-[#1a1d25] p-3.5"
+                    className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5"
                   >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] pb-1.5 text-[11px]">
-                      <span className="font-semibold text-[#7a97bf]">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5 text-[11px]">
+                      <span className="font-semibold" style={{ color: 'var(--accent-info)' }}>
                         {group.source_label}
                       </span>
                       {group.timestamp_optional && (
@@ -509,16 +537,15 @@ export function QuoteHighlighter({
                         </span>
                       )}
                     </div>
-                    <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#e2e6ec]">
+                    <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[var(--text-primary)]">
                       {renderSpans(groupSegs)}
                     </p>
                   </div>
-                );
-              })}
+              ))}
             </div>
           ) : (
-            <div className="rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4">
-              <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[#e2e6ec]">
+            <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-4">
+              <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[var(--text-primary)]">
                 {renderSpans(segments)}
               </p>
             </div>

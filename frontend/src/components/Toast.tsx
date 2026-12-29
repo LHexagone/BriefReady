@@ -17,8 +17,8 @@ export function Toast({ toast, onDismiss }: ToastProps) {
   return (
     <div className="pointer-events-none fixed bottom-3 left-3 right-3 z-50 flex justify-center sm:bottom-5 sm:left-auto sm:right-5 sm:justify-end">
       <div
-        role="status"
-        aria-live="polite"
+        role={isError ? 'alert' : 'status'}
+        aria-live={isError ? 'assertive' : 'polite'}
         className="pointer-events-auto animate-fade-in flex max-w-full sm:max-w-md items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-medium text-[#e2e6ec] shadow-2xl"
         style={{
           backgroundColor: 'var(--bg-panel)',

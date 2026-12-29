@@ -59,7 +59,8 @@ export function ResolutionDrawer({
   const tbcFields = fields.filter((f) => f.authorship === 'To be confirmed');
   const totalTracked = tensions.length + fields.filter((f) => f.original_authorship === 'To be confirmed').length;
   const resolvedCount = Math.max(0, totalTracked - (openTensions.length + tbcFields.length));
-  const inlineAnsweredCount = questions.filter((q) => (q.inline_answer ?? '').trim().length > 0).length;
+  const inlineAnsweredQuestions = questions.filter((q) => (q.inline_answer ?? '').trim().length > 0);
+  const inlineAnsweredCount = inlineAnsweredQuestions.length;
 
   const sampleKey = activeSampleId && SAMPLE_CLIENT_REPLIES[activeSampleId] ? activeSampleId : 'default';
 
@@ -76,11 +77,11 @@ export function ResolutionDrawer({
       className="panel overflow-hidden"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
           Resolve Open Items
         </h2>
-        <span className="font-mono text-[11px] text-[#8b95a5] tabular-nums">
+        <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
           {totalTracked > 0
             ? `${resolvedCount} of ${totalTracked} resolved`
             : 'All resolved'}
@@ -170,13 +171,39 @@ export function ResolutionDrawer({
               }}
               rows={5}
               placeholder="Paste the client's follow-up email or WhatsApp reply here…"
-              className="block w-full resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3 text-xs leading-relaxed text-[#e2e6ec] placeholder:text-[var(--text-muted)] focus:border-[#7a97bf] focus:outline-none"
+              className="input-field block w-full resize-y p-3 text-xs leading-relaxed"
             />
 
             {inlineAnsweredCount > 0 && (
-              <p className="text-[11px] text-[#7a97bf]">
-                + {inlineAnsweredCount} inline question answer{inlineAnsweredCount === 1 ? '' : 's'} will also be verified.
-              </p>
+              <div
+                className="space-y-2 rounded-[8px] border p-3"
+                style={{
+                  borderColor: 'var(--border-info)',
+                  backgroundColor: 'var(--tint-info)',
+                }}
+              >
+                <p className="text-[11px] font-semibold" style={{ color: 'var(--accent-info)' }}>
+                  Queued Client Answers ({inlineAnsweredCount}) — ready to verify
+                </p>
+                <ul className="space-y-1.5 text-[11px]">
+                  {inlineAnsweredQuestions.map((q) => (
+                    <li
+                      key={q.id}
+                      className="rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5"
+                    >
+                      <p className="text-[var(--text-secondary)]">
+                        <span className="mr-1.5 font-mono font-semibold" style={{ color: 'var(--accent-info)' }}>
+                          {q.priority}
+                        </span>
+                        {q.question}
+                      </p>
+                      <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                        &ldquo;{q.inline_answer}&rdquo;
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <div className="flex items-center justify-end gap-2">

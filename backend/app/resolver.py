@@ -5,14 +5,12 @@ to P0/P1 follow-up questions, evaluates only what is explicitly answered, and
 verifies every resolution quote word-for-word via ``verifier.verify_resolution``.
 """
 
-import asyncio
 import json
 import re
-from typing import Any
 
 from app.config import settings
-from app.extractor import ExtractorError, MissingAPIKeyError
-from app.sanitizer import InputValidationError
+from app.extractor import ExtractorError, generate_json_with_retry, get_gemini_client
+from app.sanitizer import InputValidationError, normalize_newlines
 from app.schemas import (
     QuestionAnswerInput,
     RawBriefFieldUpdate,
@@ -24,7 +22,11 @@ from app.schemas import (
     ResolveRequest,
     SourceSegment,
 )
-from app.verifier import TBC, verify_resolution
+from app.verifier import _BRIEF_FIELD_LABELS, TBC, verify_resolution
+
+_CLOSE_CLIENT_REPLY_RE = re.compile(r"</CLIENT_REPLY>", re.IGNORECASE)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_WORD_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 RESOLVE_SYSTEM_INSTRUCTION = """You are BriefReady's conflict-resolution verifier.
 Your job is to evaluate ONLY what is explicitly answered in the client's follow-up reply
@@ -55,7 +57,7 @@ def build_reply_corpus(
     cursor = 0
     sep = "\n\n"
 
-    clean_reply = (client_reply_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    clean_reply = normalize_newlines(client_reply_text or "").strip()
     if clean_reply:
         start = cursor
         end = start + len(clean_reply)
@@ -73,7 +75,7 @@ def build_reply_corpus(
         )
 
     for qa in question_answers:
-        ans = (qa.client_answer or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        ans = normalize_newlines(qa.client_answer or "").strip()
         if not ans:
             continue
         if parts:
@@ -109,28 +111,25 @@ def build_reply_corpus(
 
 def _build_resolve_prompt(req: ResolveRequest, reply_corpus: str) -> str:
     brief_snapshot = {
-        key: {"label": getattr(req.current_brief, key).label, "value": getattr(req.current_brief, key).value, "authorship": getattr(req.current_brief, key).authorship}
-        for key in (
-            "project_title",
-            "objective",
-            "confirmed_scope",
-            "timeline",
-            "constraints_and_budget",
-            "content_and_responsibilities",
-            "definition_of_done",
-        )
+        key: {
+            "label": getattr(req.current_brief, key).label,
+            "value": getattr(req.current_brief, key).value,
+            "authorship": getattr(req.current_brief, key).authorship,
+        }
+        for key, _ in _BRIEF_FIELD_LABELS
     }
     state = {
         "brief_fields": brief_snapshot,
         "open_tensions": [{"tension_id": t.id, "title": t.title, "description": t.description} for t in req.open_tensions],
         "tbc_deliverables": [{"deliverable_id": d.id, "item": d.item} for d in req.deliverables if d.status != "Confirmed"],
     }
+    safe_reply = _CLOSE_CLIENT_REPLY_RE.sub("&lt;/CLIENT_REPLY&gt;", reply_corpus)
     return (
         "<CURRENT_STATE>\n"
         f"{json.dumps(state, indent=2)}\n"
         "</CURRENT_STATE>\n\n"
         "<CLIENT_REPLY>\n"
-        f"{reply_corpus}\n"
+        f"{safe_reply}\n"
         "</CLIENT_REPLY>"
     )
 
@@ -144,63 +143,30 @@ async def resolve_brief_updates(req: ResolveRequest) -> ResolutionDiff:
     )
 
     if settings.briefready_mock_mode:
-        raw = _mock_resolve(req, reply_corpus, reply_segments)
+        raw = _mock_resolve(req, reply_corpus)
         return verify_resolution(reply_corpus, reply_segments, req, raw)
 
-    if not settings.gemini_api_key or settings.gemini_api_key == "your_gemini_api_key_here":
-        raise MissingAPIKeyError(
-            "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in backend/.env "
-            "or enable BRIEFREADY_MOCK_MODE=true for local demo mode."
-        )
-
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = get_gemini_client(settings.gemini_api_key)
     prompt = _build_resolve_prompt(req, reply_corpus)
 
-    last_err: Exception | None = None
-    backoffs = [1.0, 2.0]
-    for attempt in range(len(backoffs) + 1):
-        try:
-            response = await asyncio.to_thread(
-                lambda: client.models.generate_content(
-                    model=settings.gemini_model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        system_instruction=RESOLVE_SYSTEM_INSTRUCTION,
-                        temperature=0.0,
-                        response_mime_type="application/json",
-                        response_schema=RawResolutionResult,
-                    ),
-                )
-            )
-            if not response.text:
-                raise ExtractorError("Model returned an empty resolution response.")
-            raw = RawResolutionResult.model_validate_json(response.text)
-            return verify_resolution(reply_corpus, reply_segments, req, raw)
-        except Exception as exc:  # pragma: no cover - network/SDK dependent
-            last_err = exc
-            err_msg = str(exc).lower()
-            retryable = any(
-                token in err_msg
-                for token in ("429", "rate", "timeout", "503", "unavailable", "deadline")
-            )
-            if attempt < len(backoffs) and retryable:
-                await asyncio.sleep(backoffs[attempt])
-                continue
-            break
+    text_resp, last_err = await generate_json_with_retry(
+        client=client,
+        model_name=settings.gemini_model,
+        prompt=prompt,
+        system_instruction=RESOLVE_SYSTEM_INSTRUCTION,
+        response_schema=RawResolutionResult,
+        empty_error_message="Model returned an empty resolution response.",
+    )
+    if text_resp is not None:
+        raw = RawResolutionResult.model_validate_json(text_resp)
+        return verify_resolution(reply_corpus, reply_segments, req, raw)
 
     raise ExtractorError(f"Failed to verify client reply with Gemini Flash: {last_err}")
 
 
-def _extract_sentence_matching(text: str, keywords: tuple[str, ...]) -> str | None:
+def _extract_sentence_matching(chunks: list[str], keywords: tuple[str, ...]) -> str | None:
     """Return the first line/sentence containing any keyword verbatim."""
-    chunks = re.split(r"(?<=[.!?])\s+|\n+", text)
-    for chunk in chunks:
-        cleaned = chunk.strip()
-        if not cleaned:
-            continue
+    for cleaned in chunks:
         low = cleaned.lower()
         if any(k in low for k in keywords):
             return cleaned[:220]
@@ -210,31 +176,31 @@ def _extract_sentence_matching(text: str, keywords: tuple[str, ...]) -> str | No
 def _mock_resolve(
     req: ResolveRequest,
     reply_corpus: str,
-    reply_segments: list[SourceSegment],
 ) -> RawResolutionResult:
     """Deterministic mock resolver that still runs through ``verify_resolution``."""
+    chunks = [c.strip() for c in _SENTENCE_SPLIT_RE.split(reply_corpus) if c.strip()]
     resolved_tensions: list[RawResolvedTension] = []
     updated_fields: list[RawBriefFieldUpdate] = []
     promoted_deliverables: list[RawPromotedDeliverable] = []
 
     scope_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("brochure", "phase 1", "phase 2", "pages", "catalog", "mvp", "landing page", "website", "scope", "store"),
     )
     timeline_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("launch", "deadline", "weeks", "week", "friday", "monday", "june", "may", "july", "date", "target"),
     )
     budget_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("budget", "$", "usd", "inr", "fixed", "ceiling", "cost", "price"),
     )
     resp_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("provide", "supply", "copy", "photos", "logo", "images", "assets", "domain", "hosting", "we will"),
     )
     done_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("revision", "revisions", "sign-off", "sign off", "approval", "testing", "mobile", "done"),
     )
 
@@ -304,14 +270,14 @@ def _mock_resolve(
         if d.status != TBC:
             continue
         item_words = [
-            w for w in re.findall(r"[a-z0-9]+", d.item.lower())
+            w for w in _WORD_TOKEN_RE.findall(d.item.lower())
             if len(w) >= 4 and w not in {"with", "from", "that", "this", "final", "setup"}
         ]
         if not item_words:
             continue
         matched_word = next((w for w in item_words if w in corpus_lower), None)
         if matched_word:
-            quote = _extract_sentence_matching(reply_corpus, (matched_word,))
+            quote = _extract_sentence_matching(chunks, (matched_word,))
             if quote:
                 promoted_deliverables.append(
                     RawPromotedDeliverable(deliverable_id=d.id, quote=quote)
@@ -320,7 +286,7 @@ def _mock_resolve(
     # Detect potential scope creep additions in client reply
     scope_creep_alerts: list[RawScopeCreepAlert] = []
     creep_quote = _extract_sentence_matching(
-        reply_corpus,
+        chunks,
         ("also add", "can we add", "mobile app", "razorpay", "stripe", "payment gateway", "extra feature", "plus a ", "additionally"),
     )
     if creep_quote:

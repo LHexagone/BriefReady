@@ -69,8 +69,8 @@ export function DraftBriefEditor({
   const [newExclusion, setNewExclusion] = useState('');
 
   const markdownString = useMemo(
-    () => formatBriefMarkdown(fields, deliverables),
-    [fields, deliverables],
+    () => formatBriefMarkdown(fields, deliverables, exclusions),
+    [fields, deliverables, exclusions],
   );
 
   const confirmedCount = deliverables.filter((d) => d.status === 'Confirmed').length;
@@ -92,9 +92,9 @@ export function DraftBriefEditor({
       className="panel overflow-hidden"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e2e6ec]">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
             Draft Brief
           </h2>
           {isLocked && (
@@ -123,11 +123,7 @@ export function DraftBriefEditor({
           </button>
 
           {/* Segmented control */}
-          <div
-            className="inline-flex rounded-[8px] border border-[#242834] bg-[#0d0f14] p-[3px]"
-            role="group"
-            aria-label="Draft brief view mode"
-          >
+          <div className="segmented-control" role="group" aria-label="Draft brief view mode">
             {[
               { id: 'edit', label: 'Edit', icon: Edit3 },
               { id: 'preview', label: 'Preview', icon: Eye },
@@ -140,10 +136,8 @@ export function DraftBriefEditor({
                   key={m.id}
                   type="button"
                   onClick={() => setViewMode(m.id as 'edit' | 'markdown' | 'preview')}
-                  className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-medium transition ${
-                    active
-                      ? 'bg-[#1e222c] text-[#e2e6ec]'
-                      : 'text-[#8b95a5] hover:text-[#e2e6ec]'
+                  className={`segmented-item px-2.5 py-1 ${
+                    active ? 'segmented-item-active' : ''
                   }`}
                 >
                   <Icon className="hidden h-3 w-3 sm:inline" strokeWidth={1.5} aria-hidden="true" />
@@ -177,7 +171,7 @@ export function DraftBriefEditor({
 
       {/* Mode 1: Edit */}
       {viewMode === 'edit' && (
-        <div className="divide-y divide-[#242834]">
+        <div className="divide-y divide-[var(--border-subtle)]">
           {fields.map((field) => {
             const cardId = `brief-${field.key}`;
             const isSelected = activeCardId === cardId;
@@ -247,7 +241,7 @@ export function DraftBriefEditor({
                           disabled={isLocked}
                           value={field.value}
                           onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
-                          className="min-w-[160px] flex-1 rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs text-[#e2e6ec] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf] disabled:cursor-not-allowed disabled:opacity-70"
+                          className="input-field min-w-[160px] flex-1 px-2.5 py-1.5 text-xs"
                         />
                       ) : (
                         <textarea
@@ -256,7 +250,7 @@ export function DraftBriefEditor({
                           disabled={isLocked}
                           value={field.value}
                           onChange={(e) => onUpdateField(field.key, e.target.value, field.builder_notes)}
-                          className="textarea-autogrow block min-w-[160px] flex-1 resize-y rounded-[8px] border border-[#242834] bg-[#0d0f14] px-2.5 py-1.5 text-xs leading-relaxed text-[#e2e6ec] focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf] disabled:cursor-not-allowed disabled:opacity-70"
+                          className="input-field textarea-autogrow block min-w-[160px] flex-1 resize-y px-2.5 py-1.5 text-xs leading-relaxed"
                         />
                       )}
 
@@ -295,7 +289,7 @@ export function DraftBriefEditor({
                         </p>
                         <ul className="space-y-1">
                           {history.map((h, idx) => (
-                            <li key={idx}>
+                            <li key={`${h.timestamp ?? idx}-${h.source}-${h.to}`}>
                               <span className="text-[var(--text-muted)]">{h.from}</span> →{' '}
                               <span className="text-[#e2e6ec]">{h.to}</span>{' '}
                               <span className="text-[#7a97bf]">({h.source})</span>
@@ -323,6 +317,7 @@ export function DraftBriefEditor({
                           <input
                             type="text"
                             disabled={isLocked}
+                            aria-label={`Builder note for ${field.label}`}
                             value={field.builder_notes}
                             onChange={(e) => onUpdateField(field.key, field.value, e.target.value)}
                             placeholder="Builder note (kept separate from client quote)…"
@@ -354,6 +349,7 @@ export function DraftBriefEditor({
           <div className="bg-[#1a1d25]/60 px-4 py-3">
             <button
               type="button"
+              aria-expanded={showChecklist}
               onClick={() => setShowChecklist((v) => !v)}
               className="flex w-full items-center justify-between text-left"
             >
@@ -408,6 +404,7 @@ export function DraftBriefEditor({
                             onHighlight([{ start: d.start_index!, end: d.end_index! }], d.id)
                           }
                           title="Jump to source quote"
+                          aria-label={`Jump to source quote for ${d.item}`}
                           className="rounded p-0.5 text-[#565D6D] hover:text-[#7a97bf]"
                         >
                           <Link2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
@@ -440,6 +437,7 @@ export function DraftBriefEditor({
                   <form onSubmit={handleAdd} className="flex gap-2 pt-1">
                     <input
                       type="text"
+                      aria-label="New deliverable item"
                       value={newDeliverable}
                       onChange={(e) => setNewDeliverable(e.target.value)}
                       placeholder="Add a deliverable item (Builder-Added)…"
@@ -457,7 +455,7 @@ export function DraftBriefEditor({
 
           {/* Explicit Exclusions / Out of Scope */}
           {(exclusions.length > 0 || (onAddExclusion && !clientView)) && (
-            <div className="border-t border-[#242834] pt-4">
+            <div className="border-t border-[#242834] px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#e2e6ec]">
                   Explicit Exclusions (Out of Scope)
@@ -498,6 +496,7 @@ export function DraftBriefEditor({
                   >
                     <input
                       type="text"
+                      aria-label="New out-of-scope exclusion clause"
                       value={newExclusion}
                       onChange={(e) => setNewExclusion(e.target.value)}
                       placeholder="Add an out-of-scope boundary clause…"
@@ -517,16 +516,16 @@ export function DraftBriefEditor({
 
       {/* Mode 2: Markdown */}
       {viewMode === 'markdown' && (
-        <div className="bg-[#0e1015] p-4">
+        <div className="bg-[var(--bg-inset)] p-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="font-mono text-[11px] text-[#565D6D]">project-brief.md</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">project-brief.md</span>
             <button type="button" onClick={onCopyMarkdown} className="btn-secondary h-[26px]">
               <Copy className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               Copy Markdown
             </button>
           </div>
           <pre
-            className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] border border-[#242834] bg-[#14171e] p-3 font-mono text-xs leading-relaxed"
+            className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 font-mono text-xs leading-relaxed"
             style={{ color: 'var(--accent-success)' }}
           >
             {markdownString}

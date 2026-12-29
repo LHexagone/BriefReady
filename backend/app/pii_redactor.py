@@ -83,13 +83,14 @@ _INTRO_NAME_REGEX = re.compile(
 )
 
 _SIGNOFF_NAME_REGEX = re.compile(
-    r"((?:^|\n)(?:Thanks so much|Many thanks|Thank you|Thanks|Best regards|Kind regards|Warm regards|Regards|Best|Cheers|Sincerely|Warmly|Talk soon)[,!.\s]*\n)"
+    r"((?:^|\n)(?:Thanks so much|Many thanks|Thank you|Thanks|Best regards|Kind regards|Warm regards|Regards|Best|Cheers|Sincerely|Warmly|Talk soon)[,!. \t]*(?:\n[ \t]*)+)"
     r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})(?=\s*(?:$|\n|,))"
 )
+_NON_ALPHA_LOWER_RE = re.compile(r"[^a-z]")
 
 
 def _contains_redacted(candidate: str) -> bool:
-    return "[REDACTED" in candidate or "REDACTED" in candidate
+    return "REDACTED" in candidate
 
 
 def _is_safe_phrase(candidate: str) -> bool:
@@ -97,25 +98,41 @@ def _is_safe_phrase(candidate: str) -> bool:
     if not cleaned or _contains_redacted(cleaned):
         return True
     words = cleaned.split()
-    return all(re.sub(r"[^a-z]", "", w.lower()) in _SAFE_TERMS for w in words)
+    return all(_NON_ALPHA_LOWER_RE.sub("", w.lower()) in _SAFE_TERMS for w in words)
 
 
 def redact_pii(text: str) -> tuple[str, int]:
-    """Redact emails, phone numbers, names, and locations in memory.
+    """Redact emails, phone numbers, names, and locations in memory using indexed tokens.
 
     Returns ``(redacted_text, total_redactions_count)``. Strictly idempotent.
     """
     count = 0
+    kind_maps: dict[str, dict[str, str]] = {
+        "EMAIL": {},
+        "PHONE": {},
+        "LOCATION": {},
+        "NAME": {},
+    }
 
-    def _sub_email(_m: re.Match[str]) -> str:
+    def _get_token(label: str, original: str) -> str:
+        key = original.strip() if label == "PHONE" else original.strip().lower()
+        mapping = kind_maps[label]
+        existing = mapping.get(key)
+        if existing is not None:
+            return existing
+        token = f"[REDACTED {label} #{len(mapping) + 1}]"
+        mapping[key] = token
+        return token
+
+    def _sub_email(m: re.Match[str]) -> str:
         nonlocal count
         count += 1
-        return "[REDACTED EMAIL]"
+        return _get_token("EMAIL", m.group(0))
 
-    def _sub_phone(_m: re.Match[str]) -> str:
+    def _sub_phone(m: re.Match[str]) -> str:
         nonlocal count
         count += 1
-        return "[REDACTED PHONE]"
+        return _get_token("PHONE", m.group(0))
 
     def _sub_street(m: re.Match[str]) -> str:
         nonlocal count
@@ -123,7 +140,7 @@ def redact_pii(text: str) -> tuple[str, int]:
         if _contains_redacted(match):
             return match
         count += 1
-        return "[REDACTED LOCATION]"
+        return _get_token("LOCATION", match)
 
     def _sub_city_region(m: re.Match[str]) -> str:
         nonlocal count
@@ -131,7 +148,7 @@ def redact_pii(text: str) -> tuple[str, int]:
         if _contains_redacted(match) or _is_safe_phrase(city):
             return match
         count += 1
-        return "[REDACTED LOCATION]"
+        return _get_token("LOCATION", match)
 
     def _sub_context_loc(m: re.Match[str]) -> str:
         nonlocal count
@@ -139,7 +156,7 @@ def redact_pii(text: str) -> tuple[str, int]:
         if _contains_redacted(place) or _is_safe_phrase(place):
             return m.group(0)
         count += 1
-        return f"{prefix} [REDACTED LOCATION]"
+        return f"{prefix} {_get_token('LOCATION', place)}"
 
     def _sub_prefix_name(m: re.Match[str]) -> str:
         nonlocal count
@@ -147,7 +164,7 @@ def redact_pii(text: str) -> tuple[str, int]:
         if _contains_redacted(name) or _is_safe_phrase(name):
             return m.group(0)
         count += 1
-        return f"{prefix} [REDACTED NAME]"
+        return f"{prefix} {_get_token('NAME', name)}"
 
     def _sub_signoff_name(m: re.Match[str]) -> str:
         nonlocal count
@@ -155,7 +172,7 @@ def redact_pii(text: str) -> tuple[str, int]:
         if _contains_redacted(name) or _is_safe_phrase(name):
             return m.group(0)
         count += 1
-        return f"{prefix}[REDACTED NAME]"
+        return f"{prefix}{_get_token('NAME', name)}"
 
     out = _EMAIL_REGEX.sub(_sub_email, text)
     out = _PHONE_REGEX.sub(_sub_phone, out)

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
+import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import type { WorkspaceSnapshot } from '../types/brief';
 import { HistoryDrawer } from './HistoryDrawer';
 import { StepJourneyBar } from './StepJourneyBar';
@@ -17,12 +18,12 @@ interface HeaderProps {
   onSelectStep: (step: 1 | 2 | 3 | 4) => void;
   onToggleMask: () => void;
   onOpenInfo: () => void;
-  onOpenBenchmarks?: () => void;
   onToggleLocalHistory: (enabled: boolean) => void;
   onSaveSnapshot: (name: string) => void;
   onResumeSnapshot: (snap: WorkspaceSnapshot) => void;
   onDeleteSnapshot: (id: string) => void;
   onClearAllHistory: () => void;
+  onImportBackup?: (file: File) => void;
   onToggleMode: () => void;
 }
 
@@ -39,50 +40,35 @@ export function Header({
   onSelectStep,
   onToggleMask,
   onOpenInfo,
-  onOpenBenchmarks,
   onToggleLocalHistory,
   onSaveSnapshot,
   onResumeSnapshot,
   onDeleteSnapshot,
   onClearAllHistory,
+  onImportBackup,
   onToggleMode,
 }: HeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!historyOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (historyRef.current && !historyRef.current.contains(e.target as Node)) {
-        setHistoryOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setHistoryOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [historyOpen]);
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  useDismissiblePopover(historyOpen, historyRef, closeHistory);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#242834] bg-[#0e1015]/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur-md">
       <div className="mx-auto max-w-7xl px-3 sm:px-5 lg:px-6">
         <div className="relative flex h-[56px] items-center justify-between gap-3">
           {/* Left: Brand mark */}
           <button
             type="button"
             onClick={() => onSelectStep(1)}
-            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf] focus-visible:outline-offset-2"
+            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)] focus-visible:outline-offset-2"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#363c4d] bg-[#1a1d25] text-[#e2e6ec] shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm">
               <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-sm font-semibold tracking-tight text-[#e2e6ec]">
+              <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
                 BriefReady
               </span>
               <span className="hidden text-[11px] font-medium text-[var(--text-muted)] xl:inline">
@@ -93,7 +79,7 @@ export function Header({
 
           {/* Center (Desktop): Interactive Stepper */}
           <div className="hidden lg:flex lg:items-center lg:justify-center">
-            <div className="rounded-full border border-[#242834] bg-[#14171e] p-1">
+            <div className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1">
               <StepJourneyBar
                 currentStep={currentStep}
                 hasResult={hasResult}
@@ -200,6 +186,7 @@ export function Header({
                 onResumeSnapshot={onResumeSnapshot}
                 onDeleteSnapshot={onDeleteSnapshot}
                 onClearAll={onClearAllHistory}
+                onImportBackup={onImportBackup}
               />
             </div>
 
@@ -220,24 +207,12 @@ export function Header({
               </button>
             )}
 
-            {onOpenBenchmarks && (
-              <button
-                type="button"
-                onClick={onOpenBenchmarks}
-                aria-label="Benchmarks and trust scorecard"
-                title="Benchmarks & Trust"
-                className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )}
-
-            {/* How it works icon button */}
+            {/* How it works & Trust Benchmarks button */}
             <button
               type="button"
               onClick={onOpenInfo}
-              aria-label="How BriefReady works"
-              title="How BriefReady works"
+              aria-label="How BriefReady works and trust benchmarks"
+              title="How it works & Trust Benchmarks"
               className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
             >
               <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -261,7 +236,7 @@ export function Header({
         </div>
 
         {/* Mobile/Tablet Stepper row */}
-        <div className="flex border-t border-[#242834]/70 py-1.5 lg:hidden">
+        <div className="flex border-t border-[var(--border-subtle)]/70 py-1.5 lg:hidden">
           <StepJourneyBar
             currentStep={currentStep}
             hasResult={hasResult}

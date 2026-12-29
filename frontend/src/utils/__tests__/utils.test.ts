@@ -19,8 +19,8 @@ describe('maskPII', () => {
     const result = maskPII(input);
     expect(result.emailCount).toBe(1);
     expect(result.phoneCount).toBe(1);
-    expect(result.maskedText).toContain('[REDACTED EMAIL]');
-    expect(result.maskedText).toContain('[REDACTED PHONE]');
+    expect(result.maskedText).toContain('[REDACTED EMAIL #1]');
+    expect(result.maskedText).toContain('[REDACTED PHONE #1]');
     expect(result.maskedText).not.toContain('maya@northwind.example');
     expect(result.maskedText).not.toContain('555-234-5678');
   });

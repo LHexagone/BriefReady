@@ -126,6 +126,7 @@ class VerifiedQuote(BaseModel):
 
 class ExtractedRequirement(BaseModel):
     id: str
+    br_id: Optional[str] = None
     type: RequirementType
     status: RequirementStatus
     risk_type: RiskType
@@ -135,6 +136,7 @@ class ExtractedRequirement(BaseModel):
     end_index: Optional[int] = None
     segment_id: Optional[str] = None
     source_label: Optional[str] = None
+    acceptance_criteria: Optional[str] = None
 
 
 class VagueTerm(BaseModel):
@@ -147,6 +149,7 @@ class VagueTerm(BaseModel):
     risk_type: RiskType
     segment_id: Optional[str] = None
     source_label: Optional[str] = None
+    suggested_choices: list[str] = Field(default_factory=list)
 
 
 class FeasibilityTension(BaseModel):
@@ -188,6 +191,7 @@ class DraftBrief(BaseModel):
 
 class DeliverableItem(BaseModel):
     id: str
+    br_id: Optional[str] = None
     item: str
     status: DeliverableStatus = "To be confirmed"
     quote: Optional[str] = None
@@ -195,6 +199,7 @@ class DeliverableItem(BaseModel):
     end_index: Optional[int] = None
     segment_id: Optional[str] = None
     source_label: Optional[str] = None
+    acceptance_criteria: Optional[str] = None
 
 
 class ClientQuestion(BaseModel):
@@ -248,12 +253,12 @@ class QuestionAnswerInput(BaseModel):
 
 class ResolveRequest(BaseModel):
     current_brief: DraftBrief
-    open_tensions: list[FeasibilityTension] = Field(default_factory=list)
-    deliverables: list[DeliverableItem] = Field(default_factory=list)
-    original_segments: list[SourceSegment] = Field(default_factory=list)
+    open_tensions: list[FeasibilityTension] = Field(default_factory=list, max_length=200)
+    deliverables: list[DeliverableItem] = Field(default_factory=list, max_length=200)
+    original_segments: list[SourceSegment] = Field(default_factory=list, max_length=200)
     client_reply_text: str = ""
-    question_answers: list[QuestionAnswerInput] = Field(default_factory=list)
-    reply_round: int = 1
+    question_answers: list[QuestionAnswerInput] = Field(default_factory=list, max_length=200)
+    reply_round: int = Field(default=1, ge=1)
 
 
 class RawResolvedTension(BaseModel):
@@ -329,4 +334,5 @@ class ResolutionDiff(BaseModel):
     still_open_items: list[str] = Field(default_factory=list)
     verified_quotes_count: int = 0
     filtered_claims_count: int = 0
+    filtered_claims: list[FilteredClaim] = Field(default_factory=list)
     reply_source_label: str = "Client Reply #1"

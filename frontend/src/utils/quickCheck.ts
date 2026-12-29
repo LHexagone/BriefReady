@@ -29,6 +29,11 @@ const INJECTION_PATTERNS = [
   /act\s+as\s+a\s+different/i,
 ];
 
+const VAGUE_WORD_REGEXES = VAGUE_WORDS.map((word) => ({
+  word,
+  re: new RegExp(`\\b${word.replace(/\s+/g, '\\s+')}\\b`, 'i'),
+}));
+
 const CURRENCY_RE = /(?:₹|\$|€|£)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|K)?/g;
 const TIMELINE_RE =
   /\b(?:by|before|deadline|launch|due|within|next\s+(?:week|month|friday|monday)|[0-9]+\s*(?:days?|weeks?|months?)|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|202\d)\b/i;
@@ -41,9 +46,7 @@ export function runQuickCheck(text: string): QuickCheckPill[] {
 
   // 1. Conflicting currency figures
   const amounts = new Set<string>();
-  let m: RegExpExecArray | null;
-  const currencyRegex = new RegExp(CURRENCY_RE.source, 'g');
-  while ((m = currencyRegex.exec(trimmed)) !== null) {
+  for (const m of trimmed.matchAll(CURRENCY_RE)) {
     const raw = m[0].replace(/\s+/g, '');
     amounts.add(raw);
   }
@@ -69,10 +72,7 @@ export function runQuickCheck(text: string): QuickCheckPill[] {
 
   // 3. Vague buzzwords
   const lower = trimmed.toLowerCase();
-  const foundVague = VAGUE_WORDS.filter((w) => {
-    const re = new RegExp(`\\b${w.replace(/\s+/g, '\\s+')}\\b`, 'i');
-    return re.test(lower);
-  });
+  const foundVague = VAGUE_WORD_REGEXES.filter(({ re }) => re.test(lower)).map(({ word }) => word);
   if (foundVague.length > 0) {
     pills.push({
       id: 'vague-terms',

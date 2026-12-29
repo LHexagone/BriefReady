@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GitCompare, History, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { GitCompare, History, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react';
 import type { WorkspaceSnapshot } from '../types/brief';
+import { ModalShell } from './ModalShell';
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -14,6 +15,7 @@ interface HistoryDrawerProps {
   onResumeSnapshot: (snap: WorkspaceSnapshot) => void;
   onDeleteSnapshot: (id: string) => void;
   onClearAll: () => void;
+  onImportBackup?: (file: File) => void;
 }
 
 const SUGGESTED_NAMES = ['Initial Review', 'After Client Reply #1', 'Scope-Locked Final'];
@@ -29,22 +31,13 @@ export function HistoryDrawer({
   onResumeSnapshot,
   onDeleteSnapshot,
   onClearAll,
+  onImportBackup,
 }: HistoryDrawerProps) {
   const [snapName, setSnapName] = useState('Initial Review');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
 
-  useEffect(() => {
-    if (!diffModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setDiffModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [diffModalOpen]);
+  const closeDiff = useCallback(() => setDiffModalOpen(false), []);
 
   useEffect(() => {
     if (!open && diffModalOpen) {
@@ -69,14 +62,14 @@ export function HistoryDrawer({
     <div
       role="dialog"
       aria-label="Local session history"
-      className="animate-fade-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[#363c4d] bg-[#14171e] shadow-2xl sm:top-[42px]"
+      className="animate-fade-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl sm:top-[42px]"
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#242834] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <History className="h-4 w-4 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="text-xs font-semibold text-[#e2e6ec]">Local History</h2>
-          <span className="rounded-full bg-[#1a1d25] px-1.5 py-0.5 font-mono text-[10px] text-[#8b95a5]">
+          <History className="h-4 w-4" style={{ color: 'var(--accent-info)' }} strokeWidth={1.75} aria-hidden="true" />
+          <h2 className="text-xs font-semibold text-[var(--text-primary)]">Local History</h2>
+          <span className="rounded-full bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
             Browser only
           </span>
         </div>
@@ -84,7 +77,7 @@ export function HistoryDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close local history"
-          className="rounded-lg p-1 text-[#8b95a5] hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+          className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -96,10 +89,10 @@ export function HistoryDrawer({
         <div className="card space-y-2.5 p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-[#e2e6ec]">
+              <p className="text-xs font-semibold text-[var(--text-primary)]">
                 Auto-save drafts locally
               </p>
-              <p className="text-[11px] text-[#8b95a5]">
+              <p className="text-[11px] text-[var(--text-secondary)]">
                 Stored in browser localStorage — never sent to a database.
               </p>
             </div>
@@ -109,26 +102,48 @@ export function HistoryDrawer({
               aria-checked={localHistoryEnabled}
               aria-label="Save Drafts Locally in This Browser"
               onClick={() => onToggleLocalHistory(!localHistoryEnabled)}
-              className="relative flex h-[22px] w-[40px] shrink-0 items-center rounded-full border border-[#363c4d] bg-[#0e1015] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
+              className="relative flex h-[22px] w-[40px] shrink-0 items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-inset)] p-[2px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)]"
             >
               <span
                 className="h-[16px] w-[16px] rounded-full transition-transform"
                 style={{
                   transform: localHistoryEnabled ? 'translateX(18px)' : 'translateX(0px)',
-                  backgroundColor: localHistoryEnabled ? '#6fa889' : '#636d7e',
+                  backgroundColor: localHistoryEnabled ? 'var(--accent-success)' : 'var(--text-muted)',
                 }}
               />
             </button>
           </div>
 
-          <div className="flex justify-end border-t border-[#242834] pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+            {onImportBackup ? (
+              <label className="btn-secondary h-[24px] cursor-pointer px-2.5 text-[10px]">
+                <Upload className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                Import Backup
+                <input
+                  type="file"
+                  accept=".json,.enc"
+                  aria-label="Import backup file"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) {
+                      onImportBackup(file);
+                      onClose();
+                    }
+                  }}
+                />
+              </label>
+            ) : (
+              <span />
+            )}
             <button
               type="button"
               onClick={() => {
                 setCompareIds([]);
                 onClearAll();
               }}
-              className="btn-secondary h-[24px] px-2.5 text-[10px] hover:border-[#c47a78] hover:text-[#c47a78]"
+              className="btn-secondary h-[24px] px-2.5 text-[10px] hover:border-[var(--accent-danger)] hover:text-[var(--accent-danger)]"
             >
               <Trash2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
               Clear All
@@ -265,78 +280,58 @@ export function HistoryDrawer({
         snapB &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[3px]"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Revision diff: ${snapA.name} vs. ${snapB.name}`}
-            onClick={() => setDiffModalOpen(false)}
+          <ModalShell
+            open={diffModalOpen}
+            onClose={closeDiff}
+            title={`Revision Diff: ${snapA.name} vs. ${snapB.name}`}
+            icon={<GitCompare className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+            iconTone="info"
+            maxWidthClass="max-w-3xl"
+            ariaLabel={`Revision diff: ${snapA.name} vs. ${snapB.name}`}
+            bodyClassName="overflow-auto p-5"
           >
-            <div
-              className="panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-[#242834] px-5 py-3.5">
-                <div className="flex items-center gap-2">
-                  <GitCompare className="h-4 w-4 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-[#e2e6ec]">
-                    Revision Diff: {snapA.name} vs. {snapB.name}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDiffModalOpen(false)}
-                  aria-label="Close revision diff"
-                  className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[#1e222c] hover:text-[#e2e6ec]"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-auto p-5">
-                <div className="overflow-x-auto rounded-[10px] border border-[#242834]">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0d0f14] text-[var(--text-muted)]">
-                      <tr>
-                        <th className="p-3 font-medium">Field</th>
-                        <th className="p-3 font-medium">{snapA.name}</th>
-                        <th className="p-3 font-medium">{snapB.name}</th>
+            <div className="overflow-x-auto rounded-[10px] border border-[var(--border-subtle)]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[var(--bg-inset)] text-[var(--text-muted)]">
+                  <tr>
+                    <th className="p-3 font-medium">Field</th>
+                    <th className="p-3 font-medium">{snapA.name}</th>
+                    <th className="p-3 font-medium">{snapB.name}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {snapA.workspace.briefFields.map((fa) => {
+                    const fb = snapB.workspace.briefFields.find((x) => x.key === fa.key);
+                    const changed = fb && (fa.value !== fb.value || fa.authorship !== fb.authorship);
+                    return (
+                      <tr
+                        key={fa.key}
+                        style={{
+                          backgroundColor: changed ? 'rgba(122, 151, 191, 0.08)' : undefined,
+                        }}
+                      >
+                        <td className="whitespace-nowrap p-3 align-top font-semibold text-[var(--text-primary)]">
+                          {fa.label}
+                        </td>
+                        <td className="p-3 align-top text-[var(--text-secondary)]">
+                          <p className="leading-relaxed">{fa.value}</p>
+                          <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
+                            [{fa.authorship}]
+                          </span>
+                        </td>
+                        <td className="p-3 align-top text-[var(--text-primary)]">
+                          <p className="leading-relaxed">{fb?.value ?? '—'}</p>
+                          <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
+                            [{fb?.authorship ?? '—'}]
+                          </span>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#242834]">
-                      {snapA.workspace.briefFields.map((fa) => {
-                        const fb = snapB.workspace.briefFields.find((x) => x.key === fa.key);
-                        const changed = fb && (fa.value !== fb.value || fa.authorship !== fb.authorship);
-                        return (
-                          <tr
-                            key={fa.key}
-                            style={{
-                              backgroundColor: changed ? 'rgba(122, 151, 191, 0.08)' : undefined,
-                            }}
-                          >
-                            <td className="whitespace-nowrap p-3 align-top font-semibold text-[#e2e6ec]">
-                              {fa.label}
-                            </td>
-                            <td className="p-3 align-top text-[var(--text-secondary)]">
-                              <p className="leading-relaxed">{fa.value}</p>
-                              <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
-                                [{fa.authorship}]
-                              </span>
-                            </td>
-                            <td className="p-3 align-top text-[#e2e6ec]">
-                              <p className="leading-relaxed">{fb?.value ?? '—'}</p>
-                              <span className="mt-1 block font-mono text-[10px] text-[var(--text-muted)]">
-                                [{fb?.authorship ?? '—'}]
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </div>,
+          </ModalShell>,
           document.body,
         )}
     </div>
