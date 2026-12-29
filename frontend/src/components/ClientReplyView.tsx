@@ -239,6 +239,34 @@ export function ClientReplyView({ payload, onBackToApp }: ClientReplyViewProps) 
                 {q.reason && (
                   <p className="text-[11px] text-[var(--text-muted)]">{q.reason}</p>
                 )}
+                {q.options && q.options.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {q.options.map((opt) => {
+                      const currentVal = (answers[q.id] ?? '').trim();
+                      const isSelected = currentVal === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() =>
+                            setAnswers((prev) => ({
+                              ...prev,
+                              [q.id]: opt,
+                            }))
+                          }
+                          className="rounded-full border px-2.5 py-1 text-[11px] font-medium transition hover:border-[var(--accent-info)]"
+                          style={{
+                            borderColor: isSelected ? 'var(--accent-info)' : 'var(--border-strong)',
+                            backgroundColor: isSelected ? 'var(--tint-info)' : 'var(--bg-inset)',
+                            color: isSelected ? 'var(--accent-info)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <textarea
                   rows={2}
                   aria-label={`Answer for question ${idx + 1}: ${q.question}`}

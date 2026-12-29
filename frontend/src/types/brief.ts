@@ -169,6 +169,7 @@ export interface EditableBriefField extends BriefField {
 
 export interface EditableDeliverable extends DeliverableItem {
   is_builder_added?: boolean;
+  phase?: 'MVP' | 'Phase 2';
 }
 
 export interface EditableQuestion extends ClientQuestion {

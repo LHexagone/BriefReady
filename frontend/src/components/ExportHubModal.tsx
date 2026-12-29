@@ -5,15 +5,28 @@ import {
   Code2,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
   FileDown,
   FileText,
+  FolderUp,
   ListChecks,
+  Loader2,
   Lock,
+  LogOut,
   ShieldCheck,
   Terminal,
   Upload,
 } from 'lucide-react';
+import type { EditableQuestion } from '../types/brief';
+import {
+  formatQuestionsChat,
+  formatQuestionsEmail,
+  formatQuestionsSlack,
+} from '../utils/formatters';
+import {
+  type GoogleDriveUploadResult,
+} from '../utils/googleDriveExport';
 import { ModalShell } from './ModalShell';
 
 export type ExportHubTab = 'client' | 'handoff' | 'archive';
@@ -43,6 +56,21 @@ interface ExportHubModalProps {
   onExportEncryptedJson: () => void;
   onOpenHashVerifier: () => void;
   onTriggerRestore?: () => void;
+  readinessScore?: number;
+  missingFieldsCount?: number;
+  openTensionsCount?: number;
+  questions?: EditableQuestion[];
+  onCopyText?: (text: string, msg: string) => void;
+  onJumpToBoundaries?: () => void;
+  onExportGoogleDrive?: () => void;
+  onSignOutGoogleDrive?: () => void;
+  googleDriveState?: {
+    signedIn: boolean;
+    email?: string | null;
+    exporting: boolean;
+    lastUpload?: GoogleDriveUploadResult | null;
+    error?: string | null;
+  };
 }
 
 interface ExportActionCardProps {
@@ -116,8 +144,20 @@ export function ExportHubModal({
   onExportEncryptedJson,
   onOpenHashVerifier,
   onTriggerRestore,
+  readinessScore,
+  missingFieldsCount = 0,
+  openTensionsCount = 0,
+  questions = [],
+  onCopyText,
+  onJumpToBoundaries,
+  onExportGoogleDrive,
+  onSignOutGoogleDrive,
+  googleDriveState,
 }: ExportHubModalProps) {
   const [tab, setTab] = useState<ExportHubTab>('client');
+  const [questionFormat, setQuestionFormat] = useState<'email' | 'whatsapp' | 'slack'>('whatsapp');
+
+  const openSelectedCount = questions.filter((q) => !q.resolved && q.selected).length;
 
   const subtitle = isLocked
     ? `${projectTitle} · Scope-Locked${lockHash ? ` #${lockHash.slice(0, 8)}` : ''}`
@@ -207,6 +247,37 @@ export function ExportHubModal({
     >
       {tab === 'client' && (
         <div className="space-y-3">
+          {readinessScore !== undefined && readinessScore < 70 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-xs"
+              style={{
+                borderColor: 'var(--border-warning)',
+                backgroundColor: 'var(--tint-warning)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <span>
+                <strong style={{ color: 'var(--accent-warning)' }}>
+                  Readiness {readinessScore}/100
+                </strong>{' '}
+                — {missingFieldsCount} TBC field{missingFieldsCount === 1 ? '' : 's'}
+                {openTensionsCount > 0
+                  ? ` · ${openTensionsCount} open tension${openTensionsCount === 1 ? '' : 's'}`
+                  : ''}{' '}
+                remaining before this brief is ready to sign off.
+              </span>
+              {onJumpToBoundaries && (
+                <button
+                  type="button"
+                  onClick={onJumpToBoundaries}
+                  className="btn-secondary h-[26px] px-2.5 text-[10px]"
+                >
+                  Resolve blockers
+                </button>
+              )}
+            </div>
+          )}
           {hasMaskedPii && (
             <label
               className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-xs"
@@ -249,6 +320,127 @@ export function ExportHubModal({
               accentColor="var(--accent-info)"
               onClick={() => runAndClose(onOpenSowModal)}
             />
+          </div>
+
+          {onExportGoogleDrive && (
+            <div className="card space-y-2 p-3.5">
+              <button
+                type="button"
+                disabled={googleDriveState?.exporting}
+                onClick={() => onExportGoogleDrive()}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-xs disabled:opacity-60"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-[var(--text-primary)]">
+                  {googleDriveState?.exporting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" style={{ color: 'var(--accent-warning)' }} />
+                  ) : (
+                    <FolderUp className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-warning)' }} strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  Export to Google Drive
+                </span>
+                <span
+                  className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold"
+                  style={{
+                    borderColor: googleDriveState?.signedIn
+                      ? 'var(--border-success)'
+                      : 'var(--border-info)',
+                    backgroundColor: googleDriveState?.signedIn
+                      ? 'var(--tint-success)'
+                      : 'var(--tint-info)',
+                    color: googleDriveState?.signedIn
+                      ? 'var(--accent-success)'
+                      : 'var(--accent-info)',
+                  }}
+                >
+                  {googleDriveState?.signedIn ? 'Upload to Drive' : 'Sign in with Google'}
+                </span>
+              </button>
+
+              {googleDriveState?.signedIn && (
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--text-secondary)]">
+                  <span className="truncate">
+                    Signed in as{' '}
+                    <strong className="text-[var(--text-primary)]">
+                      {googleDriveState.email ?? 'Google Account'}
+                    </strong>
+                  </span>
+                  {onSignOutGoogleDrive && (
+                    <button
+                      type="button"
+                      onClick={onSignOutGoogleDrive}
+                      className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <LogOut className="h-3 w-3" strokeWidth={1.75} />
+                      Sign out
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {googleDriveState?.error && (
+                <p className="text-[11px]" style={{ color: 'var(--accent-danger)' }}>
+                  {googleDriveState.error}
+                </p>
+              )}
+
+              {googleDriveState?.lastUpload && (
+                <a
+                  href={googleDriveState.lastUpload.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
+                  style={{ color: 'var(--accent-success)' }}
+                >
+                  Open &ldquo;{googleDriveState.lastUpload.name}&rdquo; in Google Drive
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                </a>
+              )}
+            </div>
+          )}
+
+          {onCopyText && openSelectedCount > 0 && (
+            <div className="card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+              <div className="segmented-control" role="tablist" aria-label="Question message format">
+                {(['email', 'whatsapp', 'slack'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    role="tab"
+                    aria-selected={questionFormat === fmt}
+                    onClick={() => setQuestionFormat(fmt)}
+                    className={`segmented-item capitalize ${
+                      questionFormat === fmt ? 'segmented-item-active' : ''
+                    }`}
+                  >
+                    {fmt === 'whatsapp' ? 'WhatsApp' : fmt}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const text =
+                    questionFormat === 'email'
+                      ? formatQuestionsEmail(questions, 'friendly')
+                      : questionFormat === 'slack'
+                        ? formatQuestionsSlack(questions, 'friendly')
+                        : formatQuestionsChat(questions, 'friendly');
+                  if (text) {
+                    onCopyText(
+                      text,
+                      `Copied ${questionFormat} message (${openSelectedCount} question${openSelectedCount === 1 ? '' : 's'})`,
+                    );
+                  }
+                }}
+                className="btn-secondary h-[28px] px-3 text-[11px]"
+              >
+                <Copy className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                Copy {questionFormat === 'whatsapp' ? 'WhatsApp' : questionFormat} ({openSelectedCount})
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <ExportActionCard
               icon={<FileText className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
               title="Editable Word Document"

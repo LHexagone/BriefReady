@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import { useLanguage } from '../i18n/LanguageContext';
+import { LOCALE_OPTIONS } from '../i18n/translations';
 import type { PersistedWorkspace, WorkspaceSnapshot } from '../types/brief';
 import { HistoryDrawer } from './HistoryDrawer';
-import { StepJourneyBar } from './StepJourneyBar';
+import { StepJourneyBar, type WorkspaceStep } from './StepJourneyBar';
 
 interface HeaderProps {
   hasResult: boolean;
@@ -11,13 +13,14 @@ interface HeaderProps {
   maskEnabled: boolean;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
-  currentStep: 1 | 2 | 3 | 4;
+  currentStep: WorkspaceStep;
   reviewIssuesCount?: number;
+  openItemsCount?: number;
   openP0Count?: number;
   localHistoryEnabled: boolean;
   snapshots: WorkspaceSnapshot[];
   canSaveSnapshot: boolean;
-  onSelectStep: (step: 1 | 2 | 3 | 4) => void;
+  onSelectStep: (step: WorkspaceStep) => void;
   onToggleMask: () => void;
   onOpenInfo: () => void;
   onToggleLocalHistory: (enabled: boolean) => void;
@@ -38,6 +41,7 @@ export function Header({
   onToggleTheme,
   currentStep,
   reviewIssuesCount = 0,
+  openItemsCount = 0,
   openP0Count = 0,
   localHistoryEnabled,
   snapshots,
@@ -56,6 +60,7 @@ export function Header({
 }: HeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
+  const { locale, setLocale, t } = useLanguage();
 
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
   useDismissiblePopover(historyOpen, historyRef, closeHistory);
@@ -95,8 +100,28 @@ export function Header({
             </div>
           </div>
 
-          {/* Right: Single Privacy Toggle + Top-Bar Local History Popover + Utilities */}
+          {/* Right: Language Switcher + Privacy Toggle + Top-Bar Local History Popover + Utilities */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Compact Multilingual Switcher */}
+            <div
+              className="segmented-control hidden rounded-full p-0.5 sm:inline-flex"
+              role="group"
+              aria-label="Language"
+            >
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => setLocale(opt.code)}
+                  className={`segmented-item rounded-full px-2 py-0.5 text-[10px] ${
+                    locale === opt.code ? 'segmented-item-active' : ''
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             {/* Compact Privacy Shield Pill */}
             <button
               type="button"
@@ -117,7 +142,7 @@ export function Header({
               }}
             >
               <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden sm:inline">PII Mask</span>
+              <span className="hidden sm:inline">{t.header.piiMask}</span>
               <span
                 className="font-mono text-[10px] font-semibold uppercase"
                 style={{ color: maskEnabled ? 'var(--accent-success)' : 'var(--text-muted)' }}
@@ -158,7 +183,7 @@ export function Header({
                   }}
                   aria-hidden="true"
                 />
-                <span className="hidden md:inline">History</span>
+                <span className="hidden md:inline">{t.header.history}</span>
                 {snapshots.length > 0 ? (
                   <span
                     className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums"
@@ -234,7 +259,7 @@ export function Header({
               >
                 <RotateCcw className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                 <span className="hidden sm:inline">
-                  {isInputMode ? 'Back to review' : 'New review'}
+                  {isInputMode ? t.header.backToReview : t.header.newReview}
                 </span>
                 <span className="sm:hidden">{isInputMode ? 'Back' : 'New'}</span>
               </button>
@@ -248,6 +273,7 @@ export function Header({
             currentStep={currentStep}
             hasResult={hasResult}
             reviewIssuesCount={reviewIssuesCount}
+            openItemsCount={openItemsCount}
             openP0Count={openP0Count}
             onSelectStep={onSelectStep}
             compact

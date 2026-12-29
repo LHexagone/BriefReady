@@ -1,9 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Loader2, Lock, RefreshCw } from 'lucide-react';
 import { AuditSummaryBar } from './components/AuditSummaryBar';
+import { BoundariesStepView } from './components/BoundariesStepView';
 import { ConnectorOverlay } from './components/ConnectorOverlay';
 import { DraftBriefEditor } from './components/DraftBriefEditor';
 import { Header } from './components/Header';
+import type { WorkspaceStep } from './components/StepJourneyBar';
 import type { InfoModalTab } from './components/InfoModal';
 import { InputPane } from './components/InputPane';
 import { InteractiveBackground } from './components/InteractiveBackground';
@@ -109,6 +111,13 @@ import {
 } from './utils/ocr';
 import { maskPII } from './utils/piiMasker';
 import {
+  exportBriefToGoogleDrive,
+  getGoogleDriveAuthState,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+  type GoogleDriveUploadResult,
+} from './utils/googleDriveExport';
+import {
   clearAllLocalHistory,
   deleteSnapshot,
   isLocalHistoryEnabled,
@@ -193,10 +202,26 @@ export default function App() {
   const [questions, setQuestions] = useState<EditableQuestion[]>([]);
   const [activeSpans, setActiveSpans] = useState<HighlightSpan[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve' | 'map'>('risks');
+  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve' | 'boundaries' | 'map'>('risks');
   const [exportHubOpen, setExportHubOpen] = useState(false);
+  const [googleDriveState, setGoogleDriveState] = useState<{
+    signedIn: boolean;
+    email: string | null;
+    exporting: boolean;
+    lastUpload: GoogleDriveUploadResult | null;
+    error: string | null;
+  }>(() => {
+    const auth = getGoogleDriveAuthState();
+    return {
+      signedIn: auth.signedIn,
+      email: auth.email,
+      exporting: false,
+      lastUpload: null,
+      error: null,
+    };
+  });
 
-  const [hasExported, setHasExported] = useState(false);
+  const [, setHasExported] = useState(false);
   const [unmaskOnExport, setUnmaskOnExport] = useState(false);
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [resolvedVagueTerms, setResolvedVagueTerms] = useState<
@@ -905,6 +930,62 @@ export default function App() {
     }
   };
 
+  const handleToggleDeliverablePhase = useCallback((id: string) => {
+    setDeliverables((prev) =>
+      prev.map((d) =>
+        d.id === id ? { ...d, phase: d.phase === 'Phase 2' ? 'MVP' : 'Phase 2' } : d,
+      ),
+    );
+  }, []);
+
+  const handleExportGoogleDrive = useCallback(async () => {
+    setGoogleDriveState((prev) => ({ ...prev, exporting: true, error: null }));
+    try {
+      let auth = getGoogleDriveAuthState();
+      if (!auth.signedIn || !auth.accessToken) {
+        const signedIn = await signInWithGoogleDrive();
+        auth = { signedIn: true, accessToken: signedIn.accessToken, email: signedIn.email };
+      }
+        const htmlContent = formatClientReadyHtml(exportBundle);
+        const uploaded = await exportBriefToGoogleDrive({
+          title: projectTitle,
+          htmlContent,
+          accessToken: auth.accessToken!,
+        });
+        setHasExported(true);
+        setGoogleDriveState({
+          signedIn: true,
+          email: auth.email,
+          exporting: false,
+          lastUpload: uploaded,
+          error: null,
+        });
+        showToast(`Exported "${uploaded.name}" to Google Drive`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google Drive export failed';
+        setGoogleDriveState((prev) => ({
+          ...prev,
+          exporting: false,
+          error: msg,
+        }));
+        showToast(msg, 'error');
+      }
+    },
+    [exportBundle, projectTitle, showToast],
+  );
+
+  const handleSignOutGoogleDrive = useCallback(() => {
+    signOutGoogleDrive();
+    setGoogleDriveState({
+      signedIn: false,
+      email: null,
+      exporting: false,
+      lastUpload: null,
+      error: null,
+    });
+    showToast('Signed out of Google Drive');
+  }, [showToast]);
+
   const handleExportMarkdown = () => {
     const filename = `${getSlug()}.md`;
     downloadTextFile(
@@ -1048,33 +1129,37 @@ export default function App() {
     [result],
   );
 
-  const currentStep: 1 | 2 | 3 | 4 =
+  const currentStep: WorkspaceStep =
     mode === 'input' || !result
       ? 1
-      : hasExported
-        ? 4
-        : scopeLock.locked || Object.keys(resolvedTensions).length > 0
-          ? 3
-          : 2;
+      : exportHubOpen
+        ? 5
+        : rightTab === 'questions'
+          ? 4
+          : rightTab === 'boundaries' || rightTab === 'resolve'
+            ? 3
+            : 2;
 
-  const handleSelectStep = (step: 1 | 2 | 3 | 4) => {
+  const handleSelectStep = (step: WorkspaceStep) => {
     if (step === 1) {
       setMode('input');
       return;
     }
     if (!result) return;
+    setMode('workspace');
     if (step === 2) {
-      setMode('workspace');
       setRightTab('risks');
       return;
     }
     if (step === 3) {
-      setMode('workspace');
-      setRightTab('resolve');
+      setRightTab('boundaries');
       return;
     }
     if (step === 4) {
-      setMode('workspace');
+      setRightTab('questions');
+      return;
+    }
+    if (step === 5) {
       setExportHubOpen(true);
     }
   };
@@ -1118,6 +1203,7 @@ export default function App() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         currentStep={currentStep}
         reviewIssuesCount={openTensionsCount + vagueTermsCount}
+        openItemsCount={openItemsList.length}
         openP0Count={openP0Count}
         localHistoryEnabled={localHistoryEnabled}
         snapshots={snapshots}
@@ -1374,12 +1460,12 @@ export default function App() {
                             badge: risksAndVagueCount > 0 ? String(risksAndVagueCount) : null,
                           },
                           {
-                            id: 'brief',
-                            label: 'Draft Brief',
+                            id: 'boundaries',
+                            label: 'Boundaries',
                             badge: scopeLock.locked
-                              ? 'Locked'
-                              : missingFieldsCount > 0
-                                ? `${missingFieldsCount} TBC`
+                              ? 'v1'
+                              : openItemsList.length > 0
+                                ? String(openItemsList.length)
                                 : null,
                           },
                           {
@@ -1393,9 +1479,13 @@ export default function App() {
                                   : `${selectedQuestionsCount}/${questions.length}`,
                           },
                           {
-                            id: 'resolve',
-                            label: 'Resolve',
-                            badge: openItemsList.length > 0 ? String(openItemsList.length) : 'Done',
+                            id: 'brief',
+                            label: 'Draft Brief',
+                            badge: scopeLock.locked
+                              ? 'Locked'
+                              : missingFieldsCount > 0
+                                ? `${missingFieldsCount} TBC`
+                                : null,
                           },
                           {
                             id: 'map',
@@ -1486,11 +1576,17 @@ export default function App() {
                       fields={briefFields}
                       deliverables={deliverables}
                       exclusions={exclusions}
+                      openTensions={
+                        result
+                          ? result.feasibility_tensions.filter((t) => !resolvedTensions[t.id])
+                          : []
+                      }
                       activeCardId={activeCardId}
                       scopeLock={scopeLock}
                       onUpdateField={handleUpdateField}
                       onResetField={handleResetField}
                       onToggleDeliverable={handleToggleDeliverable}
+                      onToggleDeliverablePhase={handleToggleDeliverablePhase}
                       onAddDeliverable={handleAddDeliverable}
                       onRemoveDeliverable={handleRemoveDeliverable}
                       onAddExclusion={handleAddExclusion}
@@ -1594,7 +1690,89 @@ export default function App() {
                         downloadQaFile(projectTitle, questions);
                         showToast('Downloaded .briefready-qa.json fallback');
                       }}
-                      onGoResolve={() => setRightTab('resolve')}
+                      onGoResolve={() => setRightTab('boundaries')}
+                    />
+                  )}
+                  {rightTab === 'boundaries' && (
+                    <BoundariesStepView
+                      projectTitle={projectTitle}
+                      activeSampleId={activeSampleId}
+                      scopeLock={scopeLock}
+                      tensions={result?.feasibility_tensions ?? []}
+                      vagueTerms={result?.vague_terms ?? []}
+                      resolvedTensions={resolvedTensions}
+                      resolvedVagueTerms={resolvedVagueTerms}
+                      fields={briefFields}
+                      deliverables={deliverables}
+                      exclusions={exclusions}
+                      questions={questions}
+                      isResolving={isResolving}
+                      pendingDiff={pendingDiff}
+                      onRequestLockScope={handleRequestLockScope}
+                      onOpenChangeOrder={(prefill) => {
+                        setChangeOrderPrefill(prefill ?? null);
+                        setChangeOrderOpen(true);
+                      }}
+                      onShareQaLink={() => {
+                        const url = buildQaShareUrl(projectTitle, questions);
+                        void copyText(url, 'Copied client reply link (#qa=z.)');
+                      }}
+                      onRunResolve={(replyText) => void runResolve(replyText)}
+                      onAcceptTension={handleAcceptTension}
+                      onAcceptField={handleAcceptField}
+                      onAcceptDeliverable={handleAcceptDeliverable}
+                      onRejectItem={handleRejectItem}
+                      onAddExclusion={handleAddExclusion}
+                      onResolveVagueTerm={(vt, definition, sendToClient) => {
+                        const provenance = sendToClient
+                          ? 'Sent to client'
+                          : 'Resolved by freelancer';
+                        setResolvedVagueTerms((prev) => ({
+                          ...prev,
+                          [vt.id]: {
+                            vague_term_id: vt.id,
+                            term: vt.term,
+                            chosen_definition: definition,
+                            provenance,
+                            resolved_at: new Date().toISOString(),
+                          },
+                        }));
+                        if (sendToClient) {
+                          setQuestions((prev) => [
+                            ...prev,
+                            {
+                              id: `q-custom-${Date.now()}`,
+                              priority: 'P0',
+                              question: `For "${vt.term}", can we agree on: ${definition}?`,
+                              reason: `Turns subjective word "${vt.term}" into a measurable target.`,
+                              risk_type: vt.risk_type,
+                              selected: true,
+                              inline_answer: '',
+                            },
+                          ]);
+                          showToast(`Added "${vt.term}" clarification to Client Questions`);
+                        } else {
+                          showToast(`Clarified "${vt.term}" (${provenance})`);
+                        }
+                      }}
+                      onClearVagueResolution={(vagueTermId) => {
+                        setResolvedVagueTerms((prev) => {
+                          const next = { ...prev };
+                          delete next[vagueTermId];
+                          return next;
+                        });
+                      }}
+                      onJumpToTension={(tensionId) => {
+                        setRightTab('risks');
+                        setActiveCardId(tensionId);
+                      }}
+                      onJumpToField={(fieldKey) => {
+                        setRightTab('brief');
+                        setActiveCardId(`brief-${fieldKey}`);
+                      }}
+                      onAcceptAll={handleAcceptAll}
+                      onClearDiff={() => setPendingDiff(null)}
+                      onNotify={(msg) => showToast(msg)}
                     />
                   )}
                   {rightTab === 'resolve' && (
@@ -1668,7 +1846,7 @@ export default function App() {
                           setActiveSpans(spans);
                           setActiveCardId(cardId);
                         }}
-                        onOpenResolve={() => setRightTab('resolve')}
+                        onOpenResolve={() => setRightTab('boundaries')}
                       />
                     </Suspense>
                   )}
@@ -1717,6 +1895,28 @@ export default function App() {
             hasMaskedPii={piiReplacements.length > 0}
             unmaskOnExport={unmaskOnExport}
             onToggleUnmaskOnExport={() => setUnmaskOnExport((v) => !v)}
+            readinessScore={Math.max(
+              0,
+              Math.min(
+                100,
+                100 -
+                  openTensionsCount * 12 -
+                  openP0Count * 10 -
+                  missingFieldsCount * 8 -
+                  vagueTermsCount * 4,
+              ),
+            )}
+            missingFieldsCount={missingFieldsCount}
+            openTensionsCount={openTensionsCount}
+            questions={questions}
+            onCopyText={(text, msg) => void copyText(text, msg)}
+            onJumpToBoundaries={() => {
+              setExportHubOpen(false);
+              setRightTab('boundaries');
+            }}
+            googleDriveState={googleDriveState}
+            onExportGoogleDrive={() => void handleExportGoogleDrive()}
+            onSignOutGoogleDrive={handleSignOutGoogleDrive}
             onExportPdf={handleExportPdf}
             onOpenSowModal={() => setSowOpen(true)}
             onExportWordDoc={() => {

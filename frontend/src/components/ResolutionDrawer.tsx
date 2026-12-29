@@ -44,6 +44,8 @@ interface ResolutionDrawerProps {
   onAddExclusion?: (clause: string) => void;
   onResolveVagueTerm?: (vt: VagueTerm, definition: string, sendToClient: boolean) => void;
   onClearVagueResolution?: (vagueTermId: string) => void;
+  onJumpToTension?: (tensionId: string) => void;
+  onJumpToField?: (fieldKey: string) => void;
   onAcceptAll: () => void;
   onClearDiff: () => void;
 }
@@ -66,6 +68,8 @@ export function ResolutionDrawer({
   onAddExclusion,
   onResolveVagueTerm,
   onClearVagueResolution,
+  onJumpToTension,
+  onJumpToField,
   onAcceptAll,
   onClearDiff,
 }: ResolutionDrawerProps) {
@@ -131,9 +135,12 @@ export function ResolutionDrawer({
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {openTensions.map((t) => (
-                  <span
+                  <button
                     key={t.id}
-                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]"
+                    type="button"
+                    onClick={() => onJumpToTension?.(t.id)}
+                    title="Jump to tension in Clarity Breakdown"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition hover:brightness-110"
                     style={{
                       borderColor: 'var(--accent-danger)',
                       backgroundColor: 'var(--tint-danger)',
@@ -142,15 +149,18 @@ export function ResolutionDrawer({
                   >
                     <AlertTriangle className="h-3 w-3" strokeWidth={1.5} />
                     {t.title}
-                  </span>
+                  </button>
                 ))}
                 {tbcFields.map((f) => (
-                  <span
+                  <button
                     key={f.key}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#363c4d] bg-[#1a1d25] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
+                    type="button"
+                    onClick={() => onJumpToField?.(f.key)}
+                    title="Jump to field in Draft Brief"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#363c4d] bg-[#1a1d25] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--accent-info)] hover:text-[var(--text-primary)]"
                   >
                     {f.label} (TBC)
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -299,14 +309,25 @@ export function ResolutionDrawer({
               >
                 Paste Client Follow-Up Reply
               </label>
-              <button
-                type="button"
-                onClick={() => setReplyText(SAMPLE_CLIENT_REPLIES[sampleKey])}
-                className="btn-secondary h-[26px] text-[11px]"
-              >
-                <Sparkles className="h-3 w-3" strokeWidth={1.5} />
-                Load Sample Client Reply
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {replyText.trim().length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setReplyText('')}
+                    className="btn-ghost h-[26px] px-2 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    × Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setReplyText(SAMPLE_CLIENT_REPLIES[sampleKey])}
+                  className="btn-secondary h-[26px] text-[11px]"
+                >
+                  <Sparkles className="h-3 w-3" strokeWidth={1.5} />
+                  Load Sample Client Reply
+                </button>
+              </div>
             </div>
 
             <textarea
@@ -326,7 +347,7 @@ export function ResolutionDrawer({
               }}
               rows={5}
               placeholder="Paste the client's follow-up email or WhatsApp reply here…"
-              className="input-field block w-full resize-y p-3 text-xs leading-relaxed"
+              className="input-field textarea-autogrow block w-full resize-y p-3 text-xs leading-relaxed"
             />
 
             {inlineAnsweredCount > 0 && (

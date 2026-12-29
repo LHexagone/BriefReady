@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   Download,
   GitCompare,
-  HelpCircle,
   Link2,
   ListChecks,
   Lock,
@@ -150,12 +148,7 @@ export function AuditSummaryBar({
         ? 'var(--accent-warning)'
         : 'var(--accent-danger)';
 
-  const StatusIcon =
-    totalRisksCount > 0
-      ? AlertTriangle
-      : missingFieldsCount > 0
-        ? HelpCircle
-        : CheckCircle2;
+  const StatusIcon = CheckCircle2;
 
   const cleanTitle =
     projectTitle.trim() && projectTitle.trim().toLowerCase() !== 'to be confirmed'
@@ -308,7 +301,7 @@ export function AuditSummaryBar({
               <StatusIcon
                 className="h-3.5 w-3.5 shrink-0"
                 strokeWidth={1.75}
-                style={{ color: statusColor }}
+                style={{ color: 'var(--accent-success)' }}
                 aria-hidden="true"
               />
               <strong className="font-semibold text-[var(--text-primary)]">
@@ -539,15 +532,7 @@ export function AuditSummaryBar({
             <button
               type="button"
               onClick={onOpenResolve}
-              className="btn-secondary h-[34px] px-3.5 text-xs"
-              style={
-                openItemsCount > 0
-                  ? {
-                      borderColor: 'var(--border-warning)',
-                      color: 'var(--text-primary)',
-                    }
-                  : undefined
-              }
+              className={`${openItemsCount > 0 ? 'btn-primary' : 'btn-secondary'} h-[34px] px-3.5 text-xs`}
             >
               <ListChecks className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               Resolve
@@ -587,7 +572,7 @@ export function AuditSummaryBar({
         <button
           type="button"
           onClick={onOpenExportHub}
-          className="btn-primary h-[34px] px-4 text-xs"
+          className={`${!scopeLock.locked && openItemsCount > 0 ? 'btn-secondary' : 'btn-primary'} h-[34px] px-4 text-xs`}
         >
           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           Export &amp; Ship

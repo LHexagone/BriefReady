@@ -20,6 +20,7 @@ import {
 import type {
   EditableBriefField,
   EditableDeliverable,
+  FeasibilityTension,
   HighlightSpan,
   ScopeLockState,
 } from '../types/brief';
@@ -30,12 +31,15 @@ interface DraftBriefEditorProps {
   fields: EditableBriefField[];
   deliverables: EditableDeliverable[];
   exclusions?: string[];
+  openTensions?: FeasibilityTension[];
   activeCardId: string | null;
   scopeLock?: ScopeLockState;
   clientView?: boolean;
+  defaultViewMode?: 'edit' | 'markdown' | 'preview';
   onUpdateField: (key: string, value: string, builderNotes: string) => void;
   onResetField: (key: string) => void;
   onToggleDeliverable: (id: string) => void;
+  onToggleDeliverablePhase?: (id: string) => void;
   onAddDeliverable: (label: string) => void;
   onRemoveDeliverable: (id: string) => void;
   onAddExclusion?: (clause: string) => void;
@@ -44,16 +48,36 @@ interface DraftBriefEditorProps {
   onCopyMarkdown: () => void;
 }
 
+function fieldHasOpenConflict(
+  field: EditableBriefField,
+  openTensions: FeasibilityTension[],
+): boolean {
+  if (openTensions.length === 0) return false;
+  return openTensions.some((t) => {
+    if (field.key === 'timeline' && t.risk_type === 'Timeline') return true;
+    if (field.key === 'confirmed_scope' && t.risk_type === 'Scope') return true;
+    if (field.key === 'content_and_responsibilities' && t.risk_type === 'Ownership') return true;
+    return field.supporting_quotes.some(
+      (q) =>
+        (q.quote && t.quote_a && q.quote.includes(t.quote_a)) ||
+        (q.quote && t.quote_b && q.quote.includes(t.quote_b)),
+    );
+  });
+}
+
 export function DraftBriefEditor({
   fields,
   deliverables,
   exclusions = [],
+  openTensions = [],
   activeCardId,
   scopeLock = { locked: false, lockedAt: null, acknowledgedAssumptions: [] },
   clientView = false,
+  defaultViewMode = 'edit',
   onUpdateField,
   onResetField,
   onToggleDeliverable,
+  onToggleDeliverablePhase,
   onAddDeliverable,
   onRemoveDeliverable,
   onAddExclusion,
@@ -61,7 +85,7 @@ export function DraftBriefEditor({
   onHighlight,
   onCopyMarkdown,
 }: DraftBriefEditorProps) {
-  const [viewMode, setViewMode] = useState<'edit' | 'markdown' | 'preview'>('edit');
+  const [viewMode, setViewMode] = useState<'edit' | 'markdown' | 'preview'>(defaultViewMode);
   const [openNoteKey, setOpenNoteKey] = useState<string | null>(null);
   const [openHistoryKey, setOpenHistoryKey] = useState<string | null>(null);
   const [showChecklist, setShowChecklist] = useState(deliverables.length > 0);
@@ -198,6 +222,18 @@ export function DraftBriefEditor({
                     >
                       {field.label}
                     </label>
+                    {fieldHasOpenConflict(field, openTensions) && (
+                      <span
+                        className="rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase"
+                        style={{
+                          borderColor: 'var(--border-danger)',
+                          backgroundColor: 'var(--tint-danger)',
+                          color: 'var(--accent-danger)',
+                        }}
+                      >
+                        Conflict
+                      </span>
+                    )}
                     {firstQuote && (
                       <button
                         type="button"
@@ -397,6 +433,31 @@ export function DraftBriefEditor({
                       </span>
                     </label>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {!clientView && onToggleDeliverablePhase && (
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => onToggleDeliverablePhase(d.id)}
+                          title="Toggle MVP vs Phase 2"
+                          className="rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition disabled:opacity-50"
+                          style={{
+                            borderColor:
+                              d.phase === 'Phase 2'
+                                ? 'var(--border-warning)'
+                                : 'var(--border-info)',
+                            backgroundColor:
+                              d.phase === 'Phase 2'
+                                ? 'var(--tint-warning)'
+                                : 'var(--tint-info)',
+                            color:
+                              d.phase === 'Phase 2'
+                                ? 'var(--accent-warning)'
+                                : 'var(--accent-info)',
+                          }}
+                        >
+                          {d.phase ?? 'MVP'}
+                        </button>
+                      )}
                       {d.quote && d.start_index !== null && d.end_index !== null && (
                         <button
                           type="button"

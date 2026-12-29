@@ -172,7 +172,8 @@ export function formatBriefMarkdown(
   for (const d of deliverables) {
     const marker = d.status === 'Confirmed' ? '[x]' : '[ ]';
     const tag = d.is_builder_added ? 'Builder-Added' : d.status;
-    lines.push(`- ${marker} ${d.item} (${tag})`);
+    const phaseTag = d.phase ? ` [${d.phase}]` : '';
+    lines.push(`- ${marker} ${d.item}${phaseTag} (${tag})`);
   }
 
   if (exclusions.length > 0) {
@@ -204,7 +205,8 @@ export function formatBriefPlainText(
   lines.push('DELIVERABLES CHECKLIST');
   for (const d of deliverables) {
     const tag = d.is_builder_added ? 'Builder-Added' : d.status;
-    lines.push(`- ${d.item} [${tag}]`);
+    const phaseTag = d.phase ? ` [${d.phase}]` : '';
+    lines.push(`- ${d.item}${phaseTag} [${tag}]`);
   }
 
   return lines.join('\n').trim();
@@ -317,5 +319,45 @@ export function formatQuestionsChat(
 
   lines.push('');
   lines.push('Once confirmed, I will send over the finalized brief & timeline!');
+  return lines.join('\n');
+}
+
+export function formatQuestionsSlack(
+  questions: EditableQuestion[],
+  tone: MessageTone = 'friendly',
+): string {
+  const selected = questions.filter((q) => q.selected && !q.resolved);
+  if (selected.length === 0) return '';
+
+  const p0 = selected.filter((q) => q.priority === 'P0');
+  const p1 = selected.filter((q) => q.priority === 'P1');
+  const lines: string[] = [];
+
+  if (tone === 'direct') {
+    lines.push('*Quick clarifications needed before we lock scope:*');
+  } else if (tone === 'formal') {
+    lines.push('*Hello — please confirm the following items to finalize the brief:*');
+  } else {
+    lines.push('*Hey! A few quick questions so we can lock scope & timeline:*');
+  }
+
+  if (p0.length > 0) {
+    lines.push('');
+    lines.push('*P0 — Must Confirm*');
+    p0.forEach((q, idx) => {
+      lines.push(`• ${idx + 1}. ${q.question}`);
+    });
+  }
+
+  if (p1.length > 0) {
+    lines.push('');
+    lines.push('*P1 — Good to Confirm*');
+    p1.forEach((q, idx) => {
+      lines.push(`• ${idx + 1}. ${q.question}`);
+    });
+  }
+
+  lines.push('');
+  lines.push('_Reply in thread and I will update the brief right away._');
   return lines.join('\n');
 }

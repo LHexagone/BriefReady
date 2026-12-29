@@ -204,8 +204,17 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_a, end: t.end_a }], t.id)}
-                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    className="inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
+                    <span
+                      className="mr-1.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold not-italic"
+                      style={{
+                        backgroundColor: 'var(--tint-info)',
+                        color: 'var(--accent-info)',
+                      }}
+                    >
+                      A
+                    </span>
                     &ldquo;{t.quote_a}&rdquo;
                     {t.source_label_a && (
                       <span className="ml-1 not-italic" style={{ color: 'var(--accent-info)' }}>
@@ -216,8 +225,17 @@ export function ReviewPanel({
                   <button
                     type="button"
                     onClick={() => onHighlight([{ start: t.start_b, end: t.end_b }], t.id)}
-                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    className="inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] italic text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
+                    <span
+                      className="mr-1.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold not-italic"
+                      style={{
+                        backgroundColor: 'var(--tint-warning)',
+                        color: 'var(--accent-warning)',
+                      }}
+                    >
+                      B
+                    </span>
                     &ldquo;{t.quote_b}&rdquo;
                     {t.source_label_b && (
                       <span className="ml-1 not-italic" style={{ color: 'var(--accent-info)' }}>

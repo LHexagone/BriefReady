@@ -154,6 +154,16 @@ async def health_check() -> dict[str, object]:
     }
 
 
+@app.get("/api/oauth/google-config")
+async def google_oauth_config() -> dict[str, object]:
+    """Public Google OAuth Web Client ID for client-side Drive export (never exposes secrets)."""
+    client_id = settings.google_client_id.strip()
+    return {
+        "client_id": client_id,
+        "enabled": bool(client_id),
+    }
+
+
 @app.post("/api/analyze", response_model=AnalyzeResponse)
 async def analyze_message(payload: AnalyzeRequest, request: Request) -> AnalyzeResponse:
     """Run the 3-step accuracy pipeline on a single client message or pasted thread."""

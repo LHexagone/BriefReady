@@ -11,6 +11,7 @@ export interface SharedQaPayload {
     risk_type: 'Scope' | 'Timeline' | 'Ownership';
     question: string;
     reason: string;
+    options?: string[];
   }>;
 }
 
@@ -26,7 +27,10 @@ export interface SharedReplyPayload {
 
 interface CompactQaPayload {
   t: string;
-  q: Array<[string, 'P0' | 'P1', 'Scope' | 'Timeline' | 'Ownership', string, string]>;
+  q: Array<
+    | [string, 'P0' | 'P1', 'Scope' | 'Timeline' | 'Ownership', string, string]
+    | [string, 'P0' | 'P1', 'Scope' | 'Timeline' | 'Ownership', string, string, string[]]
+  >;
 }
 
 interface CompactReplyPayload {
@@ -199,12 +203,23 @@ function getBaseUrl(origin = ''): string {
   );
 }
 
-export function buildQaShareUrl(title: string, questions: EditableQuestion[], origin = ''): string {
+export function buildQaShareUrl(
+  title: string,
+  questions: EditableQuestion[],
+  origin = '',
+  optionsByQuestionId?: Record<string, string[]>,
+): string {
   const compact: CompactQaPayload = {
     t: title,
     q: questions
       .filter((q) => q.selected && !q.resolved)
-      .map((q) => [q.id, q.priority, q.risk_type, q.question, q.reason]),
+      .map((q) => {
+        const opts = optionsByQuestionId?.[q.id]?.filter((o) => o.trim().length > 0);
+        if (opts && opts.length > 0) {
+          return [q.id, q.priority, q.risk_type, q.question, q.reason, opts];
+        }
+        return [q.id, q.priority, q.risk_type, q.question, q.reason];
+      }),
   };
   return `${getBaseUrl(origin)}#qa=${encodeCompactPayload(JSON.stringify(compact))}`;
 }
@@ -218,12 +233,13 @@ export function parseQaShareHash(hash: string): SharedQaPayload | null {
     if (Array.isArray(parsed.q) && typeof parsed.t === 'string') {
       return {
         title: parsed.t,
-        questions: parsed.q.map(([id, priority, risk_type, question, reason]) => ({
+        questions: parsed.q.map(([id, priority, risk_type, question, reason, options]) => ({
           id,
           priority,
           risk_type,
           question,
           reason,
+          ...(Array.isArray(options) && options.length > 0 ? { options } : {}),
         })),
       };
     }

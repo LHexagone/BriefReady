@@ -1,35 +1,43 @@
 import { Check, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+
+export type WorkspaceStep = 1 | 2 | 3 | 4 | 5;
 
 interface StepJourneyBarProps {
-  currentStep: 1 | 2 | 3 | 4;
+  currentStep: WorkspaceStep;
   hasResult?: boolean;
   reviewIssuesCount?: number;
+  openItemsCount?: number;
   openP0Count?: number;
-  onSelectStep?: (step: 1 | 2 | 3 | 4) => void;
+  onSelectStep?: (step: WorkspaceStep) => void;
   compact?: boolean;
 }
-
-const STEPS: { id: 1 | 2 | 3 | 4; label: string }[] = [
-  { id: 1, label: 'Input' },
-  { id: 2, label: 'Review' },
-  { id: 3, label: 'Resolve' },
-  { id: 4, label: 'Export' },
-];
 
 export function StepJourneyBar({
   currentStep,
   hasResult = false,
   reviewIssuesCount = 0,
+  openItemsCount = 0,
   openP0Count = 0,
   onSelectStep,
   compact = false,
 }: StepJourneyBarProps) {
+  const { t } = useLanguage();
+
+  const steps: { id: WorkspaceStep; label: string }[] = [
+    { id: 1, label: t.steps.request },
+    { id: 2, label: t.steps.clarity },
+    { id: 3, label: t.steps.boundaries },
+    { id: 4, label: t.steps.questions },
+    { id: 5, label: t.steps.export },
+  ];
+
   return (
     <nav aria-label="BriefReady workflow steps" className="overflow-x-auto">
       <ol
         className={`flex min-w-max items-center ${compact ? 'gap-1' : 'gap-1.5'} text-[11px] font-medium`}
       >
-        {STEPS.map((step, idx) => {
+        {steps.map((step, idx) => {
           const isDone = step.id < currentStep;
           const isActive = step.id === currentStep;
           const isReachable = step.id === 1 || hasResult;
@@ -76,7 +84,18 @@ export function StepJourneyBar({
                   {reviewIssuesCount}
                 </span>
               )}
-              {hasResult && step.id === 3 && openP0Count > 0 && (
+              {hasResult && step.id === 3 && openItemsCount > 0 && (
+                <span
+                  className="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--tint-warning)',
+                    color: 'var(--accent-warning)',
+                  }}
+                >
+                  {openItemsCount}
+                </span>
+              )}
+              {hasResult && step.id === 4 && openP0Count > 0 && (
                 <span
                   className="rounded-full px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none tabular-nums"
                   style={{
@@ -137,7 +156,7 @@ export function StepJourneyBar({
                   {chipContent}
                 </span>
               )}
-              {idx < STEPS.length - 1 && (
+              {idx < steps.length - 1 && (
                 <ChevronRight
                   className="h-3 w-3 shrink-0"
                   style={{ color: isDone ? 'var(--accent-success)' : 'var(--border-strong)' }}
