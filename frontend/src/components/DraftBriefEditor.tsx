@@ -346,7 +346,7 @@ export function DraftBriefEditor({
           })}
 
           {/* Collapsible Deliverables Checklist */}
-          <div className="bg-[#1a1d25]/60 px-4 py-3">
+          <div className="bg-[var(--bg-card)] px-4 py-3">
             <button
               type="button"
               aria-expanded={showChecklist}

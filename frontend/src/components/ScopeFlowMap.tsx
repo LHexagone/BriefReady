@@ -233,7 +233,7 @@ export function ScopeFlowMap({
           </div>
 
           {/* Excluded Column */}
-          <div className="space-y-2 rounded-[10px] border border-[#363c4d] bg-[#14171e]/60 p-3">
+          <div className="space-y-2 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] p-3">
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Out of Scope ({exclusions.length})
             </p>

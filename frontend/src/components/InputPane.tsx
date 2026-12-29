@@ -319,7 +319,7 @@ export function InputPane({
           <div
             className="animate-fade-in pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 backdrop-blur-[2px]"
             style={{
-              backgroundColor: 'rgba(14, 16, 21, 0.85)',
+              backgroundColor: 'var(--bg-header)',
               border: '2px dashed var(--accent-info)',
               borderRadius: '14px',
             }}
@@ -335,7 +335,7 @@ export function InputPane({
         {/* Top bar: Featured quick-picks + Categorized Sample Picker */}
         <div
           ref={samplePickerRef}
-          className="relative flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-[#242834] bg-[#1a1d25]/60 px-4 py-2.5"
+          className="relative flex flex-wrap items-center justify-between gap-2 rounded-t-[14px] border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5"
         >
           <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
             <span className="mr-1 shrink-0 text-[11px] font-medium text-[var(--text-muted)]">Try a sample:</span>
@@ -729,22 +729,22 @@ export function InputPane({
         )}
 
         {/* Footer toolbar */}
-        <div className="flex flex-col gap-3 rounded-b-[14px] border-t border-[#242834] bg-[#1a1d25]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-b-[14px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-semibold text-[#e2e6ec] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf] focus-visible:outline-offset-2"
+              className="inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-semibold text-[var(--text-primary)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)] focus-visible:outline-offset-2"
               style={{
-                borderColor: 'rgba(122, 151, 191, 0.5)',
+                borderColor: 'var(--border-info)',
                 backgroundColor: 'var(--tint-info)',
               }}
             >
-              <Upload className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={2} aria-hidden="true" />
+              <Upload className="h-3.5 w-3.5" style={{ color: 'var(--accent-info)' }} strokeWidth={2} aria-hidden="true" />
               <span>
                 {files.length > 0 ? `Upload documents (${files.length}/${MAX_FILES})` : 'Upload documents'}
               </span>
-              <span className="hidden rounded-full bg-[#0e1015]/60 px-2 py-0.5 font-mono text-[10px] font-medium text-[#8b95a5] md:inline">
+              <span className="hidden rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--text-secondary)] md:inline">
                 .pdf · .docx · .txt · images
               </span>
             </button>
