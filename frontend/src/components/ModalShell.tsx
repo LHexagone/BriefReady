@@ -120,7 +120,7 @@ export function ModalShell({
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[3px]"
+      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[6px]"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel ?? title}
@@ -128,7 +128,7 @@ export function ModalShell({
     >
       <div
         ref={dialogRef}
-        className={`panel flex max-h-[88vh] w-full ${maxWidthClass} flex-col overflow-hidden shadow-2xl`}
+        className={`panel animate-modal-in flex max-h-[88vh] w-full ${maxWidthClass} flex-col overflow-hidden shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">

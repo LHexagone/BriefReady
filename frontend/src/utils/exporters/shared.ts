@@ -1,5 +1,6 @@
 import type {
   AnalyzeResponse,
+  ChangeOrderRecord,
   EditableBriefField,
   EditableDeliverable,
   EditableQuestion,
@@ -7,6 +8,7 @@ import type {
   ScopeLockState,
   VagueTermResolution,
 } from '../../types/brief';
+import type { calculateTimeline } from '../timelineCalculator';
 import { restorePII, type PiiReplacement } from '../piiMasker';
 
 export interface ProofTrailEntry {
@@ -24,6 +26,9 @@ export interface ExportBundleInput {
   resolvedVagueTerms?: Record<string, VagueTermResolution>;
   scopeLock: ScopeLockState;
   exclusions?: string[];
+  changeOrders?: ChangeOrderRecord[];
+  calculatedTimeline?: ReturnType<typeof calculateTimeline>;
+  ambiguityExposure?: { formattedHours: string; formattedCost: string };
   unmaskPii?: boolean;
   piiReplacements?: PiiReplacement[];
 }
@@ -103,7 +108,9 @@ export function escapeHtml(raw: string): string {
 
 export function csvCell(value: string): string {
   const normalized = (value ?? '').replace(/\r?\n/g, ' ');
-  const neutralized = /^[=+\-@]/.test(normalized) ? `'${normalized}` : normalized;
+  const neutralized = /^[\s\t]*[=+\-@]/.test(normalized) || normalized.startsWith('\t')
+    ? `'${normalized}`
+    : normalized;
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
@@ -152,14 +159,19 @@ export async function computeScopeLockHash(payload: {
   fields: EditableBriefField[];
   deliverables: EditableDeliverable[];
   assumptions: string[];
+  exclusions?: string[];
 }): Promise<string> {
-  const canonical = JSON.stringify({
+  const base: Record<string, unknown> = {
     title: payload.title,
     lockedAt: payload.lockedAt,
     fields: payload.fields.map((f) => ({ k: f.key, v: f.value, a: f.authorship })),
     deliverables: payload.deliverables.map((d) => ({ i: d.item, s: d.status })),
     assumptions: payload.assumptions,
-  });
+  };
+  if (payload.exclusions && payload.exclusions.length > 0) {
+    base.exclusions = payload.exclusions;
+  }
+  const canonical = JSON.stringify(base);
   return computeShortHash(canonical);
 }
 
@@ -199,7 +211,6 @@ export function printHtmlViaIframe(html: string, title?: string): boolean {
         fallbackTimer = null;
       }
       win.removeEventListener?.('afterprint', cleanup);
-      window.removeEventListener?.('afterprint', cleanup);
       document.title = previousTitle;
       if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
     };
@@ -207,7 +218,6 @@ export function printHtmlViaIframe(html: string, title?: string): boolean {
     try {
       if (title) document.title = title;
       win.addEventListener?.('afterprint', cleanup);
-      window.addEventListener?.('afterprint', cleanup);
       win.focus();
       win.print();
     } catch {
@@ -216,7 +226,7 @@ export function printHtmlViaIframe(html: string, title?: string): boolean {
     }
 
     // Fallback cleanup in case the browser does not fire afterprint (e.g. headless/cancelled)
-    fallbackTimer = window.setTimeout(cleanup, 1500);
+    fallbackTimer = window.setTimeout(cleanup, 60_000);
   }, 150);
 
   return true;

@@ -1,18 +1,17 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Copy,
+  GitCompare,
   Link2,
   Lock,
-  PlusCircle,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import type {
   BriefFieldUpdate,
+  ChangeOrderRecord,
   EditableBriefField,
   EditableDeliverable,
   EditableQuestion,
@@ -24,14 +23,8 @@ import type {
   VagueTerm,
   VagueTermResolution,
 } from '../types/brief';
-import {
-  analyzeScopeCreepMessage,
-  buildPolitePushbackMessage,
-} from '../utils/scopeCreepCheck';
 import { ResolutionDrawer } from './ResolutionDrawer';
-
-const SAMPLE_CREEP_MESSAGE =
-  'Quick update — can we also add a dark mode toggle, multi-language support, and export to Google Drive? Also we need to move the launch date up by 1 week if possible.';
+import { ScopeCreepAnalyzer, type ScopeCreepPrefill } from './ScopeCreepAnalyzer';
 
 interface BoundariesStepViewProps {
   projectTitle: string;
@@ -45,16 +38,19 @@ interface BoundariesStepViewProps {
   deliverables: EditableDeliverable[];
   exclusions: string[];
   questions: EditableQuestion[];
+  changeOrders?: ChangeOrderRecord[];
   isResolving: boolean;
   pendingDiff: ResolutionDiff | null;
   onRequestLockScope: () => void;
-  onOpenChangeOrder: (prefill?: { newRequestText: string; summary: string }) => void;
+  onOpenChangeOrder: (prefill?: ScopeCreepPrefill) => void;
+  onRecordChangeOrder?: (record: ChangeOrderRecord) => void;
   onShareQaLink: () => void;
   onRunResolve: (replyText: string) => void;
   onAcceptTension: (rt: ResolvedTension) => void;
   onAcceptField: (fu: BriefFieldUpdate) => void;
   onAcceptDeliverable: (pd: PromotedDeliverable) => void;
   onRejectItem: (kind: 'tension' | 'field' | 'deliverable', id: string) => void;
+  onDismissScopeCreepAlert?: (alertId: string) => void;
   onAddExclusion: (clause: string) => void;
   onResolveVagueTerm: (vt: VagueTerm, definition: string, sendToClient: boolean) => void;
   onClearVagueResolution: (vagueTermId: string) => void;
@@ -64,6 +60,8 @@ interface BoundariesStepViewProps {
   onClearDiff: () => void;
   onNotify: (msg: string) => void;
   defaultSubView?: 'diff' | 'resolve';
+  subView?: 'diff' | 'resolve';
+  onChangeSubView?: (view: 'diff' | 'resolve') => void;
 }
 
 export function BoundariesStepView({
@@ -78,16 +76,19 @@ export function BoundariesStepView({
   deliverables,
   exclusions,
   questions,
+  changeOrders = [],
   isResolving,
   pendingDiff,
   onRequestLockScope,
   onOpenChangeOrder,
+  onRecordChangeOrder,
   onShareQaLink,
   onRunResolve,
   onAcceptTension,
   onAcceptField,
   onAcceptDeliverable,
   onRejectItem,
+  onDismissScopeCreepAlert,
   onAddExclusion,
   onResolveVagueTerm,
   onClearVagueResolution,
@@ -97,36 +98,16 @@ export function BoundariesStepView({
   onClearDiff,
   onNotify,
   defaultSubView = 'diff',
+  subView: controlledSubView,
+  onChangeSubView,
 }: BoundariesStepViewProps) {
   const { t } = useLanguage();
-  const [subView, setSubView] = useState<'diff' | 'resolve'>(defaultSubView);
-  const [message, setMessage] = useState('');
-  const [tone, setTone] = useState<'friendly' | 'direct' | 'formal'>('friendly');
-
-  const analysis = useMemo(
-    () =>
-      message.trim()
-        ? analyzeScopeCreepMessage(message, deliverables, exclusions, fields)
-        : null,
-    [message, deliverables, exclusions, fields],
-  );
-
-  const pushback = useMemo(
-    () =>
-      analysis
-        ? buildPolitePushbackMessage({
-            projectTitle,
-            v1LockHash: scopeLock.lockHash ?? 'DRAFT',
-            creepItems: analysis.items,
-            tone,
-          })
-        : '',
-    [analysis, projectTitle, scopeLock.lockHash, tone],
-  );
-
-  const inScopeCount = analysis?.coveredCount ?? 0;
-  const newRequestCount = analysis?.creepCount ?? 0;
-  const changedCount = analysis?.excludedCount ?? 0;
+  const [internalSubView, setInternalSubView] = useState<'diff' | 'resolve'>(defaultSubView);
+  const subView = controlledSubView ?? internalSubView;
+  const setSubView = (next: 'diff' | 'resolve') => {
+    setInternalSubView(next);
+    onChangeSubView?.(next);
+  };
 
   const baselineItems = useMemo(() => {
     const list: Array<{ id: string; label: string; category: string }> = [];
@@ -154,35 +135,14 @@ export function BoundariesStepView({
     return list;
   }, [deliverables, fields]);
 
-  const copyPushback = async () => {
-    if (!pushback) return;
-    try {
-      await navigator.clipboard.writeText(pushback);
-      onNotify('Copied polite scope pushback message');
-    } catch {
-      onNotify('Could not access clipboard');
-    }
-  };
-
   return (
     <div className="space-y-4">
       {/* Subheader bar */}
       <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              {t.boundaries.title}
-            </h2>
-            {analysis && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2.5 py-0.5 font-mono text-[10px]">
-                <span style={{ color: 'var(--accent-success)' }}>{inScopeCount} In Scope</span>
-                <span className="text-[var(--text-muted)]">·</span>
-                <span style={{ color: 'var(--accent-info)' }}>{newRequestCount} New</span>
-                <span className="text-[var(--text-muted)]">·</span>
-                <span style={{ color: 'var(--accent-warning)' }}>{changedCount} Changed</span>
-              </span>
-            )}
-          </div>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            {t.boundaries.title}
+          </h2>
           <p className="text-[11px] text-[var(--text-secondary)]">{t.boundaries.subtitle}</p>
         </div>
 
@@ -237,6 +197,8 @@ export function BoundariesStepView({
           onAcceptField={onAcceptField}
           onAcceptDeliverable={onAcceptDeliverable}
           onRejectItem={onRejectItem}
+          onDismissScopeCreepAlert={onDismissScopeCreepAlert}
+          onOpenChangeOrder={onOpenChangeOrder}
           onAddExclusion={onAddExclusion}
           onResolveVagueTerm={onResolveVagueTerm}
           onClearVagueResolution={onClearVagueResolution}
@@ -248,7 +210,7 @@ export function BoundariesStepView({
       ) : (
         <>
           {/* Two-column diff view */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {/* Left: Locked Scope v1 */}
             <section className="panel overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
@@ -301,7 +263,7 @@ export function BoundariesStepView({
                   baselineItems.map((item) => (
                     <div
                       key={item.id}
-                      className="card flex items-start justify-between gap-2 px-3 py-2 text-xs"
+                      className="card flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs"
                     >
                       <div className="flex min-w-0 items-start gap-2">
                         <CheckCircle2
@@ -310,9 +272,9 @@ export function BoundariesStepView({
                           strokeWidth={1.75}
                           aria-hidden="true"
                         />
-                        <span className="text-[var(--text-primary)]">{item.label}</span>
+                        <span className="leading-snug text-[var(--text-primary)]">{item.label}</span>
                       </div>
-                      <span className="shrink-0 rounded bg-[var(--bg-inset)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
+                      <span className="shrink-0 whitespace-nowrap rounded bg-[var(--bg-inset)] px-1.5 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
                         {item.category}
                       </span>
                     </div>
@@ -321,173 +283,80 @@ export function BoundariesStepView({
               </div>
             </section>
 
-            {/* Right: New Client Message Diff */}
+            {/* Right: Unified Scope Creep Analyzer */}
             <section className="panel flex flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
                   {t.boundaries.newMessageDiff}
                 </h3>
-                <div className="flex items-center gap-1.5">
-                  {message.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => setMessage('')}
-                      className="btn-ghost h-[24px] px-2 text-[10px]"
-                    >
-                      × {t.boundaries.clear}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setMessage(SAMPLE_CREEP_MESSAGE)}
-                    className="btn-secondary h-[24px] px-2 text-[10px]"
-                  >
-                    {t.boundaries.loadSample}
-                  </button>
-                </div>
               </div>
 
-              <div className="flex flex-1 flex-col space-y-3 p-4">
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  rows={3}
-                  placeholder="Paste a new WhatsApp or email message from your client to diff against Locked Scope v1…"
-                  className={
-                    analysis && analysis.items.length > 0
-                      ? 'input-field block min-h-[110px] w-full resize-y p-3 text-xs leading-relaxed'
-                      : 'input-field block min-h-[260px] w-full flex-1 resize-none p-3 text-xs leading-relaxed'
-                  }
+              <div className="flex-1 p-4">
+                <ScopeCreepAnalyzer
+                  projectTitle={projectTitle}
+                  scopeLock={scopeLock}
+                  deliverables={deliverables}
+                  exclusions={exclusions}
+                  fields={fields}
+                  showSampleButton
+                  tallWhenEmpty
+                  onAddExclusion={onAddExclusion}
+                  onNotify={onNotify}
+                  onOpenChangeOrder={onOpenChangeOrder}
+                  onRecordChangeOrder={onRecordChangeOrder}
                 />
-
-                {analysis && analysis.items.length > 0 && (
-                  <div className="space-y-2">
-                    {analysis.items.map((item, idx) => {
-                      const isInScope = item.classification === 'covered';
-                      const isOut = item.classification === 'scope_creep';
-                      const accent = isInScope
-                        ? 'var(--accent-success)'
-                        : isOut
-                          ? 'var(--accent-info)'
-                          : 'var(--accent-warning)';
-                      const badgeLabel = isInScope
-                        ? 'In Scope'
-                        : isOut
-                          ? 'New Request'
-                          : 'Changed';
-                      const hasTimelineTension = /launch|deadline|week|date|friday|timeline/i.test(
-                        item.sentence,
-                      );
-
-                      return (
-                        <div
-                          key={`${idx}-${item.sentence.slice(0, 12)}`}
-                          className="card space-y-1.5 p-3 text-xs"
-                          style={{ borderLeft: `3px solid ${accent}` }}
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
-                              style={{
-                                borderColor: accent,
-                                color: accent,
-                                backgroundColor: isInScope
-                                  ? 'var(--tint-success)'
-                                  : isOut
-                                    ? 'var(--tint-info)'
-                                    : 'var(--tint-warning)',
-                              }}
-                            >
-                              {isInScope ? (
-                                <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} />
-                              ) : isOut ? (
-                                <PlusCircle className="h-3 w-3" strokeWidth={1.75} />
-                              ) : (
-                                <AlertTriangle className="h-3 w-3" strokeWidth={1.75} />
-                              )}
-                              {badgeLabel}
-                            </span>
-                            {hasTimelineTension && !isInScope && (
-                              <span
-                                className="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
-                                style={{
-                                  borderColor: 'var(--border-danger)',
-                                  backgroundColor: 'var(--tint-danger)',
-                                  color: 'var(--accent-danger)',
-                                }}
-                              >
-                                Timeline Tension
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[var(--text-primary)]">&ldquo;{item.sentence}&rdquo;</p>
-                          <p className="text-[11px] text-[var(--text-secondary)]">{item.reason}</p>
-                        </div>
-                      );
-                    })}
-
-                    {pushback && (
-                      <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                            Polite Pushback Draft
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <select
-                              aria-label="Pushback tone"
-                              value={tone}
-                              onChange={(e) =>
-                                setTone(e.target.value as 'friendly' | 'direct' | 'formal')
-                              }
-                              className="input-field px-2 py-0.5 text-[10px]"
-                            >
-                              <option value="friendly">Friendly</option>
-                              <option value="direct">Direct</option>
-                              <option value="formal">Formal</option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => void copyPushback()}
-                              className="btn-secondary h-[24px] px-2 text-[10px]"
-                            >
-                              <Copy className="h-3 w-3" strokeWidth={1.75} />
-                              Copy
-                            </button>
-                          </div>
-                        </div>
-                        <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                          {pushback}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             </section>
           </div>
 
+          {/* Logged Change Orders (v1 -> v2) */}
+          {changeOrders.length > 0 && (
+            <section className="panel overflow-hidden">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2.5">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                  <GitCompare
+                    className="h-3.5 w-3.5"
+                    style={{ color: 'var(--accent-warning)' }}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  Logged Change Orders ({changeOrders.length})
+                </h3>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  Included in exports
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {changeOrders.map((co) => (
+                  <div key={co.id} className="space-y-1 px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--text-primary)]">{co.summary}</span>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                        <span className="rounded bg-[var(--bg-inset)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                          {co.costDelta}
+                        </span>
+                        <span className="rounded bg-[var(--bg-inset)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                          {co.timelineDelta}
+                        </span>
+                        <span className="text-[var(--text-muted)]">
+                          v1 #{co.v1LockHash.slice(0, 8)}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[11px] italic text-[var(--text-secondary)]">
+                      &ldquo;{co.newRequestText}&rdquo;
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Bottom action bar */}
-          <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="panel flex flex-wrap items-center justify-end gap-3 px-4 py-3">
             <button
               type="button"
-              onClick={onShareQaLink}
-              className="btn-secondary h-[34px] text-xs"
-            >
-              <Link2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              {t.boundaries.shareLinkLabel}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onOpenChangeOrder(
-                  message.trim()
-                    ? {
-                        newRequestText: message.trim(),
-                        summary: `Updated scope diff (${newRequestCount} new, ${changedCount} changed)`,
-                      }
-                    : undefined,
-                )
-              }
+              onClick={() => onOpenChangeOrder()}
               className="btn-primary h-[34px] text-xs"
             >
               {t.boundaries.approveV2}

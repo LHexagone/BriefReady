@@ -222,7 +222,12 @@ async def analyze_upload(
 
     try:
         if text and text.strip():
-            raw_segments.extend(parse_thread_segments(text))
+            clean_text = (
+                normalize_text(text, max_chars=settings.max_upload_chars)
+                if not files
+                else text
+            )
+            raw_segments.extend(parse_thread_segments(clean_text))
 
         for upload in files:
             try:

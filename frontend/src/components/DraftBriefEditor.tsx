@@ -25,6 +25,7 @@ import type {
   ScopeLockState,
 } from '../types/brief';
 import { AuthorshipBadge } from './Badges';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatBriefMarkdown } from '../utils/formatters';
 
 interface DraftBriefEditorProps {
@@ -85,6 +86,7 @@ export function DraftBriefEditor({
   onHighlight,
   onCopyMarkdown,
 }: DraftBriefEditorProps) {
+  const { t } = useLanguage();
   const [viewMode, setViewMode] = useState<'edit' | 'markdown' | 'preview'>(defaultViewMode);
   const [openNoteKey, setOpenNoteKey] = useState<string | null>(null);
   const [openHistoryKey, setOpenHistoryKey] = useState<string | null>(null);
@@ -119,7 +121,7 @@ export function DraftBriefEditor({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-            Draft Brief
+            {t.brief.heading}
           </h2>
           {isLocked && (
             <span
@@ -143,15 +145,15 @@ export function DraftBriefEditor({
             className="btn-secondary h-[28px] px-2.5 text-[11px]"
           >
             <Copy className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-            Copy MD
+            {t.brief.copyMd}
           </button>
 
           {/* Segmented control */}
           <div className="segmented-control" role="group" aria-label="Draft brief view mode">
             {[
-              { id: 'edit', label: 'Edit', icon: Edit3 },
-              { id: 'preview', label: 'Preview', icon: Eye },
-              { id: 'markdown', label: 'Markdown', icon: Code2 },
+              { id: 'edit', label: t.brief.edit, icon: Edit3 },
+              { id: 'preview', label: t.brief.preview, icon: Eye },
+              { id: 'markdown', label: t.brief.markdown, icon: Code2 },
             ].map((m) => {
               const Icon = m.icon;
               const active = viewMode === m.id;

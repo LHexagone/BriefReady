@@ -12,6 +12,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { AuditSummary, ScopeLockState } from '../types/brief';
 import {
   computeAmbiguityExposure,
@@ -20,6 +21,7 @@ import {
   type AmbiguityRateConfig,
   type CurrencyCode,
 } from '../utils/ambiguityCost';
+import { computeReadinessScore } from '../utils/readiness';
 
 interface AuditSummaryBarProps {
   projectTitle: string;
@@ -58,6 +60,7 @@ export function AuditSummaryBar({
   onOpenHashVerifier,
   onOpenChangeOrder,
 }: AuditSummaryBarProps) {
+  const { t } = useLanguage();
   const [showGuardMenu, setShowGuardMenu] = useState(false);
   const [showScoreDetail, setShowScoreDetail] = useState(false);
   const [showRatePopover, setShowRatePopover] = useState(false);
@@ -109,33 +112,16 @@ export function AuditSummaryBar({
   };
 
   // Deterministic Scope Readiness Score (0–100) with transparent point deductions
-  const deductions: Array<{ label: string; points: number }> = [];
-  if (tensionCount > 0) {
-    deductions.push({
-      label: `${tensionCount} open tension${tensionCount === 1 ? '' : 's'}`,
-      points: tensionCount * 12,
-    });
-  }
-  if (openP0Count > 0) {
-    deductions.push({
-      label: `${openP0Count} unresolved P0 question${openP0Count === 1 ? '' : 's'}`,
-      points: openP0Count * 10,
-    });
-  }
-  if (missingFieldsCount > 0) {
-    deductions.push({
-      label: `${missingFieldsCount} TBC field${missingFieldsCount === 1 ? '' : 's'}`,
-      points: missingFieldsCount * 8,
-    });
-  }
-  if (vagueTermsCount > 0) {
-    deductions.push({
-      label: `${vagueTermsCount} vague term${vagueTermsCount === 1 ? '' : 's'}`,
-      points: vagueTermsCount * 4,
-    });
-  }
-  const totalDeduction = deductions.reduce((acc, d) => acc + d.points, 0);
-  const readinessScore = Math.max(0, Math.min(100, 100 - totalDeduction));
+  const {
+    score: readinessScore,
+    deductions,
+    statusLabel: readinessLabel,
+  } = computeReadinessScore({
+    openTensionsCount: tensionCount,
+    openP0Count,
+    missingFieldsCount,
+    openVagueTermsCount: vagueTermsCount,
+  });
 
   const ringRadius = 15;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -224,12 +210,17 @@ export function AuditSummaryBar({
 
           {showScoreDetail && (
             <div
-              className="animate-fade-in absolute left-0 top-12 z-30 w-64 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-3 text-[11px] shadow-2xl"
+              className="animate-popover-in absolute left-0 top-12 z-30 w-64 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-3 text-[11px] shadow-2xl"
               role="dialog"
               aria-label="Scope readiness breakdown"
             >
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="font-semibold text-[var(--text-primary)]">Scope Readiness</span>
+                <div>
+                  <span className="font-semibold text-[var(--text-primary)]">Scope Readiness</span>
+                  <span className="ml-1.5 text-[10px] text-[var(--text-muted)]">
+                    {readinessLabel}
+                  </span>
+                </div>
                 <span className="font-mono font-bold" style={{ color: statusColor }}>
                   {readinessScore}/100
                 </span>
@@ -384,7 +375,7 @@ export function AuditSummaryBar({
                 <div
                   role="dialog"
                   aria-label="Ambiguity Cost Settings"
-                  className="animate-fade-in absolute left-0 top-7 z-30 w-60 space-y-2.5 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-3 text-[11px] shadow-2xl"
+                  className="animate-popover-in absolute left-0 top-7 z-30 w-60 space-y-2.5 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-3 text-[11px] shadow-2xl"
                 >
                   <p className="font-semibold text-[var(--text-primary)]">Ambiguity Cost Meter</p>
                   <div className="flex items-center gap-2">
@@ -453,7 +444,7 @@ export function AuditSummaryBar({
                 <div
                   role="menu"
                   aria-label="Post-lock Scope Guard actions"
-                  className="animate-fade-in absolute right-0 top-[42px] z-30 w-60 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 shadow-2xl"
+                  className="animate-popover-in absolute right-0 top-[42px] z-30 w-60 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 shadow-2xl"
                 >
                   {onOpenScopeCreep && (
                     <button
@@ -535,13 +526,13 @@ export function AuditSummaryBar({
               className={`${openItemsCount > 0 ? 'btn-primary' : 'btn-secondary'} h-[34px] px-3.5 text-xs`}
             >
               <ListChecks className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              Resolve
+              {t.summary.resolve}
               {openItemsCount > 0 && (
                 <span
                   className="ml-0.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums"
                   style={{
-                    backgroundColor: 'var(--tint-warning)',
-                    color: 'var(--accent-warning)',
+                    backgroundColor: 'var(--btn-primary-badge-bg)',
+                    color: 'var(--btn-primary-badge-text)',
                   }}
                 >
                   {openItemsCount}
@@ -564,7 +555,7 @@ export function AuditSummaryBar({
               }
             >
               <Lock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              Lock Scope
+              {t.summary.lockScope}
             </button>
           </>
         )}
@@ -575,7 +566,7 @@ export function AuditSummaryBar({
           className={`${!scopeLock.locked && openItemsCount > 0 ? 'btn-secondary' : 'btn-primary'} h-[34px] px-4 text-xs`}
         >
           <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-          Export &amp; Ship
+          {t.summary.exportShip}
         </button>
       </div>
     </div>

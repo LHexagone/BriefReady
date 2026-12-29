@@ -186,14 +186,17 @@ function encodeCompactPayload(json: string): string {
   return compB64.length < rawB64.length ? `z.${compB64}` : `c.${rawB64}`;
 }
 
+const MAX_RAW_B64_CHARS = Math.ceil((MAX_DECOMPRESSED_BYTES * 4) / 3) + 16;
+
 function decodePayloadString(encoded: string): string {
   if (encoded.startsWith('z.')) {
     return lzwDecompressFromBytes(base64UrlToBytes(encoded.slice(2)));
   }
-  if (encoded.startsWith('c.')) {
-    return fromBase64Url(encoded.slice(2));
+  const raw = encoded.startsWith('c.') ? encoded.slice(2) : encoded;
+  if (raw.length > MAX_RAW_B64_CHARS) {
+    throw new Error('Share link payload exceeds maximum allowed size.');
   }
-  return fromBase64Url(encoded);
+  return fromBase64Url(raw);
 }
 
 function getBaseUrl(origin = ''): string {
@@ -231,20 +234,43 @@ export function parseQaShareHash(hash: string): SharedQaPayload | null {
     if (!raw) return null;
     const parsed = JSON.parse(decodePayloadString(raw)) as Partial<SharedQaPayload & CompactQaPayload>;
     if (Array.isArray(parsed.q) && typeof parsed.t === 'string') {
-      return {
-        title: parsed.t,
-        questions: parsed.q.map(([id, priority, risk_type, question, reason, options]) => ({
+      const questions = parsed.q
+        .filter(
+          (entry) =>
+            Array.isArray(entry) &&
+            typeof entry[0] === 'string' &&
+            typeof entry[1] === 'string' &&
+            typeof entry[2] === 'string' &&
+            typeof entry[3] === 'string' &&
+            typeof entry[4] === 'string',
+        )
+        .map(([id, priority, risk_type, question, reason, options]) => ({
           id,
           priority,
           risk_type,
           question,
           reason,
-          ...(Array.isArray(options) && options.length > 0 ? { options } : {}),
-        })),
+          ...(Array.isArray(options) && options.every((o) => typeof o === 'string') && options.length > 0
+            ? { options }
+            : {}),
+        }));
+      return {
+        title: parsed.t,
+        questions,
       };
     }
     if (typeof parsed.title === 'string' && Array.isArray(parsed.questions)) {
-      return parsed as SharedQaPayload;
+      const questions = parsed.questions.filter(
+        (q) =>
+          q &&
+          typeof q === 'object' &&
+          typeof q.id === 'string' &&
+          typeof q.priority === 'string' &&
+          typeof q.risk_type === 'string' &&
+          typeof q.question === 'string' &&
+          typeof q.reason === 'string',
+      );
+      return { title: parsed.title, questions };
     }
     return null;
   } catch {
@@ -268,18 +294,39 @@ export function parseReplyShareHash(hash: string): SharedReplyPayload | null {
     if (!raw) return null;
     const parsed = JSON.parse(decodePayloadString(raw)) as Partial<SharedReplyPayload & CompactReplyPayload>;
     if (Array.isArray(parsed.a) && typeof parsed.t === 'string' && typeof parsed.d === 'string') {
-      return {
-        title: parsed.t,
-        answers: parsed.a.map(([question_id, question, answer]) => ({
+      const answers = parsed.a
+        .filter(
+          (entry): entry is [string, string, string] =>
+            Array.isArray(entry) &&
+            typeof entry[0] === 'string' &&
+            typeof entry[1] === 'string' &&
+            typeof entry[2] === 'string',
+        )
+        .map(([question_id, question, answer]) => ({
           question_id,
           question,
           answer,
-        })),
+        }));
+      return {
+        title: parsed.t,
+        answers,
         approvedAt: parsed.d,
       };
     }
     if (typeof parsed.title === 'string' && Array.isArray(parsed.answers)) {
-      return parsed as SharedReplyPayload;
+      const answers = parsed.answers.filter(
+        (a) =>
+          a &&
+          typeof a === 'object' &&
+          typeof a.question_id === 'string' &&
+          typeof a.question === 'string' &&
+          typeof a.answer === 'string',
+      );
+      return {
+        title: parsed.title,
+        answers,
+        approvedAt: typeof parsed.approvedAt === 'string' ? parsed.approvedAt : '',
+      };
     }
     return null;
   } catch {
@@ -385,12 +432,20 @@ export function parseApproveShareHash(hash: string): SharedApprovePayload | null
     ) {
       return {
         title: parsed.title,
-        lockedAt: parsed.lockedAt ?? '',
+        lockedAt: typeof parsed.lockedAt === 'string' ? parsed.lockedAt : '',
         lockHash: parsed.lockHash,
-        fields: parsed.fields,
-        deliverables: parsed.deliverables,
-        exclusions: Array.isArray(parsed.exclusions) ? parsed.exclusions : [],
-        assumptions: Array.isArray(parsed.assumptions) ? parsed.assumptions : [],
+        fields: parsed.fields.filter(
+          (f) => f && typeof f === 'object' && typeof f.label === 'string' && typeof f.value === 'string',
+        ),
+        deliverables: parsed.deliverables.filter(
+          (d) => d && typeof d === 'object' && typeof d.item === 'string' && typeof d.status === 'string',
+        ),
+        exclusions: Array.isArray(parsed.exclusions)
+          ? parsed.exclusions.filter((ex): ex is string => typeof ex === 'string')
+          : [],
+        assumptions: Array.isArray(parsed.assumptions)
+          ? parsed.assumptions.filter((a): a is string => typeof a === 'string')
+          : [],
       };
     }
     return null;
@@ -417,6 +472,35 @@ export function parseApprovalReceiptHash(hash: string): ClientApprovalReceipt | 
       typeof parsed.receiptHash === 'string'
     ) {
       return parsed as ClientApprovalReceipt;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseReplyFile(raw: string): SharedReplyPayload | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<SharedReplyPayload & { format?: string }>;
+    if (
+      parsed &&
+      parsed.format === 'briefready-reply-v1' &&
+      typeof parsed.title === 'string' &&
+      Array.isArray(parsed.answers)
+    ) {
+      const answers = parsed.answers.filter(
+        (a) =>
+          a &&
+          typeof a === 'object' &&
+          typeof a.question_id === 'string' &&
+          typeof a.answer === 'string',
+      );
+      return {
+        title: parsed.title,
+        answers,
+        approvedAt:
+          typeof parsed.approvedAt === 'string' ? parsed.approvedAt : new Date().toISOString(),
+      };
     }
     return null;
   } catch {

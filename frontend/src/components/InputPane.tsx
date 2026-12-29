@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -12,12 +13,15 @@ import {
   MessageSquareText,
   Mic,
   MicOff,
+  Network,
+  Quote,
   ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
 import { SAMPLE_MESSAGES, type SampleCategory } from '../data/samples';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import { useLanguage } from '../i18n/LanguageContext';
 import { useVoiceDictation, VOICE_LANGUAGES } from '../hooks/useVoiceDictation';
 import type { PersistedWorkspace } from '../types/brief';
 import { restoreWorkspaceFromText } from '../utils/backupRestore';
@@ -116,6 +120,7 @@ export function InputPane({
   onOpenHashVerifier,
   onOpenScopeCreep,
 }: InputPaneProps) {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -239,25 +244,7 @@ export function InputPane({
       if (accepted.length > 0) onChangeFiles([...files, ...accepted]);
       return;
     }
-
-    // 2. Preserve local PII masking on pasted text
-    if (!maskEnabled) return;
-    const pasted = e.clipboardData.getData('text');
-    if (!pasted) return;
-    e.preventDefault();
-
-    const el = e.currentTarget;
-    const isReplacingAll =
-      rawText.length === 0 || (el.selectionStart === 0 && el.selectionEnd === el.value.length);
-
-    if (isReplacingAll) {
-      onChangeRaw(pasted);
-      return;
-    }
-
-    const before = el.value.slice(0, el.selectionStart);
-    const after = el.value.slice(el.selectionEnd);
-    onChangeRaw(before + pasted + after);
+    // Let native paste update rawText directly (displayText preview handles PII masking)
   };
 
   const quickChecks = useMemo(() => runQuickCheck(rawText), [rawText]);
@@ -270,8 +257,8 @@ export function InputPane({
       {/* Hero heading */}
       <div className="mb-6 text-center sm:mb-7">
         <div className="inline-flex flex-wrap items-center justify-center gap-2">
-          <h1 className="heading-display text-2xl font-semibold text-[#e2e6ec] sm:text-[28px]">
-            Turn messy client threads into verified briefs
+          <h1 className="heading-display text-2xl font-semibold text-[var(--text-primary)] sm:text-[28px]">
+            {t.input.heroTitle}
           </h1>
           {isMultiMode && (
             <span
@@ -283,14 +270,13 @@ export function InputPane({
               }}
             >
               <MessageSquareText className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-              Multi-Message Thread
+              {t.input.multiThread}
             </span>
           )}
         </div>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[#8b95a5]">
-          Extract verbatim quotes, catch vague wording or contradictions, and draft follow-up
-          questions — anything unstated stays{' '}
-          <span className="font-medium text-[#e2e6ec]">To be confirmed</span>.
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]">
+          {t.input.heroSubtitle}{' '}
+          <span className="font-medium text-[var(--text-primary)]">{t.input.tbcHighlight}</span>.
         </p>
       </div>
 
@@ -324,11 +310,11 @@ export function InputPane({
               borderRadius: '14px',
             }}
           >
-            <Upload className="h-7 w-7 text-[#7a97bf]" strokeWidth={1.5} aria-hidden="true" />
-            <p className="text-sm font-medium text-[#e2e6ec]">
+            <Upload className="h-7 w-7 text-[var(--accent-info)]" strokeWidth={1.5} aria-hidden="true" />
+            <p className="text-sm font-medium text-[var(--text-primary)]">
               Drop .pdf, .docx, .txt, .md, .eml, or image files to attach
             </p>
-            <p className="text-xs text-[#8b95a5]">Max {MAX_FILES} files, 5 MB each</p>
+            <p className="text-xs text-[var(--text-secondary)]">Max {MAX_FILES} files, 5 MB each</p>
           </div>
         )}
 
@@ -396,9 +382,9 @@ export function InputPane({
                 <div
                   role="dialog"
                   aria-label="Sample briefs library"
-                  className="animate-fade-in absolute left-4 right-4 top-[44px] z-30 rounded-[12px] border border-[#363c4d] bg-[#14171e] p-3 shadow-2xl sm:right-auto sm:w-[min(calc(100%-2rem),560px)]"
+                  className="animate-popover-in absolute left-4 right-4 top-[44px] z-30 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-3 shadow-2xl sm:right-auto sm:w-[min(calc(100%-2rem),560px)]"
                 >
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#242834] pb-2">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
                     <div className="flex flex-wrap items-center gap-1">
                       {(
                         [
@@ -429,7 +415,7 @@ export function InputPane({
                       type="button"
                       onClick={() => setSamplePickerOpen(false)}
                       aria-label="Close sample library"
-                      className="rounded p-0.5 text-[var(--text-muted)] hover:text-[#e2e6ec]"
+                      className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -443,14 +429,14 @@ export function InputPane({
                           key={sample.id}
                           type="button"
                           onClick={() => selectSample(sample.id, sample.text)}
-                          className="card flex flex-col items-start gap-1 p-2.5 text-left transition hover:border-[#7a97bf]/60"
+                          className="card card-interactive flex flex-col items-start gap-1 p-2.5 text-left"
                           style={{
                             borderColor: isActive ? 'var(--accent-info)' : 'var(--border-subtle)',
                             backgroundColor: isActive ? 'var(--tint-info)' : 'var(--bg-card)',
                           }}
                         >
                           <div className="flex w-full items-center justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-[#e2e6ec]">
+                            <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
                               {sample.label}
                             </span>
                             {isActive && (
@@ -462,7 +448,7 @@ export function InputPane({
                               />
                             )}
                           </div>
-                          <span className="rounded bg-[#0e1015] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                          <span className="rounded bg-[var(--bg-inset)] px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
                             {sample.tag}
                           </span>
                           <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
@@ -484,7 +470,7 @@ export function InputPane({
                   setFileError(null);
                   onSelectSampleId?.(null);
                 }}
-                className="inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:bg-[#1e222c] hover:text-[#e2e6ec]"
+                className="inline-flex h-[26px] items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                 Clear
@@ -563,9 +549,27 @@ export function InputPane({
             }}
             onPaste={handlePaste}
             rows={9}
-            placeholder="Paste an email chain, WhatsApp export, Slack note, or Ctrl+V screenshot — or drag & drop .pdf, .docx, .txt, .md, .eml, or images..."
-            className="block w-full resize-y rounded-[10px] border border-[#242834] bg-[#0d0f14] p-4 text-sm leading-relaxed text-[#e2e6ec] placeholder:text-[var(--text-muted)] transition focus:border-[#363c4d] focus:outline-none focus:ring-1 focus:ring-[#7a97bf]"
+            placeholder={t.input.placeholder}
+            className="input-field block w-full resize-y rounded-[10px] p-4 text-sm leading-relaxed"
           />
+
+          {/* Show character usage bar only when approaching or exceeding limit (>= 70%) */}
+          {charCount / charLimit >= 0.7 && (
+            <div
+              title={`${charCount.toLocaleString()} / ${charLimit.toLocaleString()} characters`}
+              className="animate-fade-in mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70"
+            >
+              <div
+                className="h-full rounded-full transition-all duration-300 ease-out"
+                style={{
+                  width: `${Math.min(100, (charCount / charLimit) * 100)}%`,
+                  backgroundColor: overLimit
+                    ? 'var(--accent-danger)'
+                    : 'var(--accent-warning)',
+                }}
+              />
+            </div>
+          )}
 
           {/* Instant Pre-AI Quick Check Pills & PII Payload Preview */}
           {(quickChecks.length > 0 || rawText.trim().length > 0) && (
@@ -575,7 +579,7 @@ export function InputPane({
                   <span
                     key={pill.id}
                     title={pill.detail}
-                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                    className="animate-pill-in inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
                     style={{
                       borderColor:
                         pill.severity === 'danger'
@@ -600,7 +604,7 @@ export function InputPane({
                 <button
                   type="button"
                   onClick={() => setShowPayloadPreview((v) => !v)}
-                  className="text-[10px] font-medium text-[var(--text-muted)] underline hover:text-[#e2e6ec]"
+                  className="text-[10px] font-medium text-[var(--text-muted)] underline hover:text-[var(--text-primary)]"
                 >
                   {showPayloadPreview ? 'Hide AI payload preview' : 'Preview exact AI payload'}
                 </button>
@@ -609,7 +613,7 @@ export function InputPane({
           )}
 
           {showPayloadPreview && rawText.trim().length > 0 && (
-            <div className="mt-2 rounded-[8px] border border-[#242834] bg-[#0d0f14] p-3">
+            <div className="mt-2 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3">
               <div className="mb-1 flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 <span>Exact text sent to AI ({maskEnabled ? 'PII masked' : 'unmasked'})</span>
                 <span className="font-mono">{displayText.length.toLocaleString()} chars</span>
@@ -633,24 +637,24 @@ export function InputPane({
                 return (
                   <span
                     key={`${getFileKey(f)}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border bg-[#1a1d25] px-2.5 py-1 text-[11px] text-[#e2e6ec]"
+                    className="animate-pill-in inline-flex items-center gap-1.5 rounded-full border bg-[var(--bg-card)] px-2.5 py-1 text-[11px] text-[var(--text-primary)]"
                     style={{
-                      borderColor: isError ? 'var(--accent-danger)' : '#363c4d',
+                      borderColor: isError ? 'var(--accent-danger)' : 'var(--border-strong)',
                     }}
                   >
                     {isProcessing ? (
-                      <Loader2 className="h-3 w-3 animate-spin text-[#7a97bf]" strokeWidth={1.75} />
+                      <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-info)]" strokeWidth={1.75} />
                     ) : isImg ? (
-                      <ImageIcon className="h-3 w-3 text-[#7a97bf]" strokeWidth={1.75} />
+                      <ImageIcon className="h-3 w-3 text-[var(--accent-info)]" strokeWidth={1.75} />
                     ) : (
-                      <FileText className="h-3 w-3 text-[#7a97bf]" strokeWidth={1.75} />
+                      <FileText className="h-3 w-3 text-[var(--accent-info)]" strokeWidth={1.75} />
                     )}
                     <span className="max-w-[200px] truncate">{f.name}</span>
-                    <span className="text-[#636d7e]">
+                    <span className="text-[var(--text-muted)]">
                       ({Math.max(1, Math.round(f.size / 1024))} KB)
                     </span>
                     {isProcessing && (
-                      <span className="font-mono text-[10px] text-[#7a97bf] tabular-nums">
+                      <span className="font-mono text-[10px] text-[var(--accent-info)] tabular-nums">
                         {ocrState.stageLabel ?? 'OCR'}
                         {ocrState.progress > 0 ? ` ${ocrState.progress}%` : ''}
                       </span>
@@ -686,7 +690,7 @@ export function InputPane({
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-2 border-t border-[#242834] bg-[#14171e] px-4 py-2.5 text-[11px]"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5 text-[11px]"
           >
             <div className="flex flex-wrap items-center gap-3">
               {[
@@ -711,9 +715,9 @@ export function InputPane({
                     {isDone ? (
                       <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} aria-hidden="true" />
                     ) : isCurrent ? (
-                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#7a97bf]" strokeWidth={2} aria-hidden="true" />
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[var(--accent-info)]" strokeWidth={2} aria-hidden="true" />
                     ) : (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#363c4d]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--border-strong)]" />
                     )}
                     {idx + 1}. {label}
                   </span>
@@ -721,7 +725,7 @@ export function InputPane({
               })}
             </div>
             {slowLoading && (
-              <span className="text-[11px] text-[#c9ab6b]">
+              <span className="text-[11px] text-[var(--accent-warning)]">
                 Server is waking up (15–45s on first request)…
               </span>
             )}
@@ -762,7 +766,7 @@ export function InputPane({
             />
 
             {voice.isSupported && (
-              <div className="inline-flex items-center gap-1 rounded-full border border-[#363c4d] bg-[#14171e] px-1.5 py-0.5">
+              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-1.5 py-0.5">
                 <button
                   type="button"
                   onClick={voice.toggleListening}
@@ -788,7 +792,7 @@ export function InputPane({
                   className="rounded-full bg-transparent pr-1 text-[10px] text-[var(--text-muted)] focus:outline-none"
                 >
                   {VOICE_LANGUAGES.map((lang) => (
-                    <option key={lang.code} value={lang.code} className="bg-[#14171e] text-[#e2e6ec]">
+                    <option key={lang.code} value={lang.code} className="bg-[var(--bg-panel)] text-[var(--text-primary)]">
                       {lang.label}
                     </option>
                   ))}
@@ -837,7 +841,7 @@ export function InputPane({
               type="button"
               onClick={onAnalyze}
               disabled={isLoading || isOcrRunning || ocrErrors.length > 0 || isEmpty || overLimit}
-              className="btn-primary w-full shrink-0 whitespace-nowrap sm:w-auto"
+              className="btn-primary group w-full shrink-0 whitespace-nowrap sm:w-auto"
             >
               {isLoading ? (
                 <>
@@ -852,7 +856,7 @@ export function InputPane({
               ) : (
                 <>
                   Review brief
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" strokeWidth={1.75} aria-hidden="true" />
                 </>
               )}
             </button>
@@ -992,6 +996,110 @@ export function InputPane({
           )}
         </div>
       )}
+
+      {/* Compact interactive feature overview */}
+      <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setShowSamplePreview(true)}
+          className="card card-interactive flex flex-col items-start gap-1.5 p-3 text-left"
+        >
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              borderColor: 'var(--border-success)',
+              backgroundColor: 'var(--tint-success)',
+              color: 'var(--accent-success)',
+            }}
+          >
+            <Quote className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            Verbatim Quote Proof
+          </span>
+          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            Every claim links to exact offsets; unstated items stay TBC.
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (featuredSamples[0]) {
+              selectSample(featuredSamples[0].id, featuredSamples[0].text);
+            } else {
+              setShowSamplePreview(true);
+            }
+          }}
+          className="card card-interactive flex flex-col items-start gap-1.5 p-3 text-left"
+        >
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              borderColor: 'var(--border-warning)',
+              backgroundColor: 'var(--tint-warning)',
+              color: 'var(--accent-warning)',
+            }}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            Risks &amp; Vague Terms
+          </span>
+          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            Catch contradictions &amp; buzzwords with measurable quick-picks.
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenScopeCreep) onOpenScopeCreep();
+            else setShowSamplePreview(true);
+          }}
+          className="card card-interactive flex flex-col items-start gap-1.5 p-3 text-left"
+        >
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              borderColor: 'var(--border-info)',
+              backgroundColor: 'var(--tint-info)',
+              color: 'var(--accent-info)',
+            }}
+          >
+            <Lock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            Scope Lock &amp; Creep Diff
+          </span>
+          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            Freeze v1 with SHA-256 hash &amp; diff new client messages.
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowSamplePreview((v) => !v)}
+          className="card card-interactive flex flex-col items-start gap-1.5 p-3 text-left"
+        >
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              borderColor: 'var(--border-ai)',
+              backgroundColor: 'var(--tint-ai)',
+              color: 'var(--accent-ai)',
+            }}
+          >
+            <Network className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            Map, Timeline &amp; Exports
+          </span>
+          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
+            Scope Map, milestones, PDF/SOW, Agent Spec, GitHub &amp; Drive.
+          </span>
+        </button>
+      </div>
 
       {/* Collapsible below-the-fold sample verified brief preview */}
       <div className="mt-5 text-center">

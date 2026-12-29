@@ -3,11 +3,23 @@ import { formatClientReadyHtml } from './htmlPdf';
 import { csvCell, downloadTextFile, getExportFileBaseName, type ExportBundleInput } from './shared';
 
 export function formatDeliverablesCsv(deliverables: EditableDeliverable[]): string {
-  const rows = [['Item', 'Status', 'Authorship', 'Source Label', 'Source Quote'].map(csvCell).join(',')];
+  const rows = [
+    ['Item', 'Status', 'Authorship', 'Source Label', 'Source Quote', 'BR-ID', 'Phase']
+      .map(csvCell)
+      .join(','),
+  ];
   for (const d of deliverables) {
     const authorship = d.is_builder_added ? 'Builder-Added' : d.status;
     rows.push(
-      [d.item, d.status, authorship, d.source_label ?? '', d.quote ?? '']
+      [
+        d.item,
+        d.status,
+        authorship,
+        d.source_label ?? '',
+        d.quote ?? '',
+        d.br_id ?? '',
+        d.phase ?? 'MVP',
+      ]
         .map(csvCell)
         .join(','),
     );
@@ -32,7 +44,7 @@ export function formatMilestonesIcs(
     'CALSCALE:GREGORIAN',
   ];
 
-  const safeIcsText = (s: string) => s.replace(/[\r\n,;]+/g, ' ').trim();
+  const safeIcsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/[\r\n,;]+/g, ' ').trim();
   const safeTitle = safeIcsText(title);
   const items = deliverables.length > 0 ? deliverables : [{ id: 'kickoff', item: `Kickoff: ${safeTitle}` }];
   items.slice(0, 12).forEach((d, idx) => {
@@ -42,9 +54,10 @@ export function formatMilestonesIcs(
       timelineValue && timelineValue !== 'To be confirmed'
         ? safeIcsText(timelineValue)
         : 'Milestone from BriefReady';
+    const safeUid = (d.id || String(idx)).replace(/[^A-Za-z0-9._-]/g, '');
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${d.id || idx}-${nowStamp}@briefready.local`,
+      `UID:${safeUid}-${nowStamp}@briefready.local`,
       `DTSTAMP:${nowStamp}`,
       `DTSTART;VALUE=DATE:${formatDay(start)}`,
       `DTEND;VALUE=DATE:${formatDay(end)}`,
@@ -60,7 +73,7 @@ export function formatMilestonesIcs(
 
 export function exportBriefWordDoc(input: ExportBundleInput): void {
   const filename = `${getExportFileBaseName(input.fields)}.doc`;
-  const html = formatClientReadyHtml(input).replace(
+  const html = formatClientReadyHtml(input, { includeToolbar: false }).replace(
     '<html lang="en">',
     '<html xmlns:w="urn:schemas-microsoft-com:office:word" lang="en">',
   );

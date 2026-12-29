@@ -128,3 +128,22 @@ def test_pii_redactor_idempotent_and_preserves_project_terms():
     second, second_count = redact_pii(redacted)
     assert second == redacted
     assert second_count == 0
+
+
+def test_extract_eml_html_strips_style_script_and_unescapes():
+    from app.ingestor import extract_eml_segments
+
+    eml = (
+        b"From: Client <client@example.com>\r\n"
+        b"Subject: HTML Brief\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+        b"<html><head><style>body{color:red;}</style></head>"
+        b"<body><script>alert(1)</script><p>Scope &amp; Timeline:&nbsp;Build site.</p></body></html>"
+    )
+    segs = extract_eml_segments(eml, "brief.eml")
+    combined = "\n".join(s["text"] for s in segs)
+    assert "color:red" not in combined
+    assert "alert(1)" not in combined
+    assert "Scope & Timeline:" in combined
+    assert "Build site." in combined

@@ -114,6 +114,9 @@ export async function decryptWorkspaceBackup(
   }
   if (
     envelope?.format !== 'briefready-enc-v1' ||
+    typeof envelope.salt !== 'string' ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.ciphertext !== 'string' ||
     !envelope.salt ||
     !envelope.iv ||
     !envelope.ciphertext
@@ -124,9 +127,19 @@ export async function decryptWorkspaceBackup(
   if (!Number.isInteger(iterations) || iterations < 10_000 || iterations > 1_000_000) {
     throw new Error('Invalid encryption parameters in backup file.');
   }
-  const salt = fromBase64(envelope.salt);
-  const iv = fromBase64(envelope.iv);
-  const ciphertext = fromBase64(envelope.ciphertext);
+  let salt: Uint8Array<ArrayBuffer>;
+  let iv: Uint8Array<ArrayBuffer>;
+  let ciphertext: Uint8Array<ArrayBuffer>;
+  try {
+    salt = fromBase64(envelope.salt);
+    iv = fromBase64(envelope.iv);
+    ciphertext = fromBase64(envelope.ciphertext);
+  } catch {
+    throw new Error('Encrypted backup contains malformed encoding.');
+  }
+  if (iv.byteLength !== 12 || salt.byteLength < 8) {
+    throw new Error('Invalid encryption parameters in backup file.');
+  }
   const key = await deriveKey(passphrase, salt, iterations, ['decrypt']);
 
   try {

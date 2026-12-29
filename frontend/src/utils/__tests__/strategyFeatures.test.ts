@@ -44,7 +44,7 @@ describe('Competitive Strategy Features (P0–P2)', () => {
   });
 
   it('provides complete non-empty UI strings for all 6 Client Portal locales', () => {
-    expect(PORTAL_LOCALES.map((l) => l.code)).toEqual(['en', 'hi', 'mr', 'es', 'fr', 'de']);
+    expect(PORTAL_LOCALES.map((l) => l.code)).toEqual(['en', 'hi', 'mr', 'kn', 'te', 'es', 'fr', 'de']);
     const enKeys = Object.keys(CLIENT_PORTAL_STRINGS.en) as Array<keyof typeof CLIENT_PORTAL_STRINGS.en>;
     for (const locale of PORTAL_LOCALES) {
       const dict = CLIENT_PORTAL_STRINGS[locale.code];

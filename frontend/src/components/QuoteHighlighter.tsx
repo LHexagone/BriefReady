@@ -110,7 +110,7 @@ function buildSegments(
 
 const KIND_STYLES: Record<Exclude<HighlightKind, 'pii'>, React.CSSProperties> = {
   confirmed: {
-    backgroundColor: 'rgba(111, 168, 137, 0.14)',
+    backgroundColor: 'var(--tint-success)',
     borderBottom: '2px solid var(--accent-success)',
     color: 'var(--text-primary)',
     padding: '1px 4px',
@@ -118,7 +118,7 @@ const KIND_STYLES: Record<Exclude<HighlightKind, 'pii'>, React.CSSProperties> = 
     cursor: 'pointer',
   },
   unclear: {
-    backgroundColor: 'rgba(201, 171, 107, 0.14)',
+    backgroundColor: 'var(--tint-warning)',
     borderBottom: '2px solid var(--accent-warning)',
     color: 'var(--text-primary)',
     padding: '1px 4px',
@@ -126,7 +126,7 @@ const KIND_STYLES: Record<Exclude<HighlightKind, 'pii'>, React.CSSProperties> = 
     cursor: 'pointer',
   },
   tension: {
-    backgroundColor: 'rgba(196, 122, 120, 0.16)',
+    backgroundColor: 'var(--tint-danger)',
     borderBottom: '2px solid var(--accent-danger)',
     color: 'var(--text-primary)',
     padding: '1px 4px',
@@ -291,7 +291,7 @@ export function QuoteHighlighter({
 
   let assignedActiveRef = false;
 
-  const renderSpans = (spans: TextSegment[]) =>
+  const renderSpans = (spans: TextSegment[], offset = 0) =>
     spans.map((seg) => {
       if (!seg.kind && !seg.isActive) {
         return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;
@@ -301,7 +301,7 @@ export function QuoteHighlighter({
         return (
           <span
             key={`${seg.start}-${seg.end}`}
-            className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[#3E4452] bg-[#0e1015] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
+            className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-1.5 py-0.5 align-middle font-mono text-[11px] font-medium"
             style={{ color: 'var(--accent-success)' }}
             title="Masked locally by BriefReady"
           >
@@ -337,7 +337,12 @@ export function QuoteHighlighter({
           title={isInteractive ? 'Jump to linked finding' : undefined}
           onClick={
             isInteractive
-              ? () => onSelectQuote?.(seg.cardId!, { start: seg.start, end: seg.end }, seg.targetTab!)
+              ? () =>
+                  onSelectQuote?.(
+                    seg.cardId!,
+                    { start: seg.start + offset, end: seg.end + offset },
+                    seg.targetTab!,
+                  )
               : undefined
           }
           onKeyDown={
@@ -345,7 +350,11 @@ export function QuoteHighlighter({
               ? (e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onSelectQuote?.(seg.cardId!, { start: seg.start, end: seg.end }, seg.targetTab!);
+                    onSelectQuote?.(
+                      seg.cardId!,
+                      { start: seg.start + offset, end: seg.end + offset },
+                      seg.targetTab!,
+                    );
                   }
                 }
               : undefined
@@ -538,7 +547,7 @@ export function QuoteHighlighter({
                       )}
                     </div>
                     <p className="whitespace-pre-wrap break-words text-sm leading-[1.8] text-[var(--text-primary)]">
-                      {renderSpans(groupSegs)}
+                      {renderSpans(groupSegs, group.char_offset_start)}
                     </p>
                   </div>
               ))}

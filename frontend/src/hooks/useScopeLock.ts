@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type {
   AnalyzeResponse,
   EditableBriefField,
@@ -19,6 +19,7 @@ interface UseScopeLockOptions {
   resolvedTensions: Record<string, ResolvedTension>;
   briefFields: EditableBriefField[];
   deliverables: EditableDeliverable[];
+  exclusions?: string[];
   projectTitle: string;
   showToast: (message: string, kind?: 'success' | 'error') => void;
 }
@@ -28,11 +29,13 @@ export function useScopeLock({
   resolvedTensions,
   briefFields,
   deliverables,
+  exclusions = [],
   projectTitle,
   showToast,
 }: UseScopeLockOptions) {
   const [scopeLock, setScopeLock] = useState<ScopeLockState>(INITIAL_SCOPE_LOCK);
   const [lockModalOpen, setLockModalOpen] = useState(false);
+  const lockReqIdRef = useRef(0);
 
   const openItemsList = useMemo(() => {
     const items: string[] = [];
@@ -53,23 +56,31 @@ export function useScopeLock({
 
   const applyScopeLock = useCallback(
     async (acknowledgedAssumptions: string[], toastMsg: string) => {
-      const lockedAt = new Date().toISOString();
-      const lockHash = await computeScopeLockHash({
-        title: projectTitle || 'Project Scope Brief',
-        lockedAt,
-        fields: briefFields,
-        deliverables,
-        assumptions: acknowledgedAssumptions,
-      });
-      setScopeLock({
-        locked: true,
-        lockedAt,
-        acknowledgedAssumptions,
-        lockHash,
-      });
-      showToast(`${toastMsg} (#${lockHash.slice(0, 8)})`);
+      const reqId = ++lockReqIdRef.current;
+      try {
+        const lockedAt = new Date().toISOString();
+        const lockHash = await computeScopeLockHash({
+          title: projectTitle || 'Project Scope Brief',
+          lockedAt,
+          fields: briefFields,
+          deliverables,
+          assumptions: acknowledgedAssumptions,
+          exclusions,
+        });
+        if (lockReqIdRef.current !== reqId) return;
+        setScopeLock({
+          locked: true,
+          lockedAt,
+          acknowledgedAssumptions,
+          lockHash,
+        });
+        showToast(`${toastMsg} (#${lockHash.slice(0, 8)})`);
+      } catch {
+        if (lockReqIdRef.current !== reqId) return;
+        showToast('Could not lock scope. Please try again.', 'error');
+      }
     },
-    [projectTitle, briefFields, deliverables, showToast],
+    [projectTitle, briefFields, deliverables, exclusions, showToast],
   );
 
   const handleRequestLockScope = useCallback(() => {

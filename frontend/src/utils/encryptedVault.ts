@@ -43,17 +43,24 @@ async function readRawRecord(): Promise<string | null> {
   }
   const db = await openVaultDb();
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let result: string | null = null;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      fn();
+    };
     const tx = db.transaction(STORE_NAME, 'readonly');
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(RECORD_KEY);
     req.onsuccess = () => {
-      db.close();
-      resolve(typeof req.result === 'string' ? req.result : null);
+      result = typeof req.result === 'string' ? req.result : null;
     };
-    req.onerror = () => {
-      db.close();
-      reject(req.error ?? new Error('Failed to read IndexedDB vault.'));
-    };
+    req.onerror = () => finish(() => reject(req.error ?? new Error('Failed to read IndexedDB vault.')));
+    tx.oncomplete = () => finish(() => resolve(result));
+    tx.onerror = () => finish(() => reject(tx.error ?? new Error('Failed to read IndexedDB vault.')));
+    tx.onabort = () => finish(() => reject(tx.error ?? new Error('IndexedDB vault read was aborted.')));
   });
 }
 
@@ -64,17 +71,20 @@ async function writeRawRecord(value: string): Promise<void> {
   }
   const db = await openVaultDb();
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      fn();
+    };
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     const req = store.put(value, RECORD_KEY);
-    req.onsuccess = () => {
-      db.close();
-      resolve();
-    };
-    req.onerror = () => {
-      db.close();
-      reject(req.error ?? new Error('Failed to write IndexedDB vault.'));
-    };
+    req.onerror = () => finish(() => reject(req.error ?? new Error('Failed to write IndexedDB vault.')));
+    tx.oncomplete = () => finish(() => resolve());
+    tx.onerror = () => finish(() => reject(tx.error ?? new Error('Failed to write IndexedDB vault.')));
+    tx.onabort = () => finish(() => reject(tx.error ?? new Error('IndexedDB vault write was aborted.')));
   });
 }
 
@@ -116,7 +126,12 @@ export async function loadEncryptedVault(passphrase: string): Promise<EncryptedV
     throw new Error('No encrypted vault found in this browser.');
   }
   const decrypted = await decryptWorkspaceBackup(raw, passphrase);
-  const parsed = JSON.parse(decrypted) as Partial<EncryptedVaultData>;
+  let parsed: Partial<EncryptedVaultData>;
+  try {
+    parsed = JSON.parse(decrypted) as Partial<EncryptedVaultData>;
+  } catch {
+    throw new Error('Encrypted vault data is corrupted and could not be parsed.');
+  }
   return {
     version: 1,
     clientTags: Array.isArray(parsed.clientTags) ? parsed.clientTags : [],

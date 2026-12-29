@@ -52,11 +52,23 @@ function createTimeoutController(externalSignal?: AbortSignal, timeoutMs = DEFAU
   };
 }
 
+export function isAbortError(err: unknown): boolean {
+  return (err instanceof DOMException || err instanceof Error) && err.name === 'AbortError';
+}
+
 async function parseErrorResponse(response: Response): Promise<ApiError> {
   let detail = `Request failed with status ${response.status}.`;
   try {
-    const body = (await response.json()) as { detail?: string };
-    if (body.detail) detail = body.detail;
+    const body = (await response.json()) as {
+      detail?: string | Array<{ msg?: string } | string>;
+    };
+    if (typeof body.detail === 'string' && body.detail.trim()) {
+      detail = body.detail;
+    } else if (Array.isArray(body.detail) && body.detail.length > 0) {
+      detail = body.detail
+        .map((item) => (typeof item === 'string' ? item : item?.msg || JSON.stringify(item)))
+        .join('; ');
+    }
   } catch {
     // ignore json parse failure
   }
@@ -69,24 +81,39 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   });
 }
 
-export async function pingHealth(): Promise<void> {
+export interface ServerHealthInfo {
+  status: string;
+  mock_mode?: boolean;
+  model?: string;
+  fallback_model_configured?: boolean;
+  rate_limit_per_minute?: number;
+  max_input_chars?: number;
+  max_upload_chars?: number;
+}
+
+export async function pingHealth(): Promise<ServerHealthInfo | null> {
   try {
-    await fetch(`${API_BASE}/api/health`, { method: 'GET' });
+    const res = await fetch(`${API_BASE}/api/health`, { method: 'GET' });
+    if (!res.ok) return null;
+    return (await res.json()) as ServerHealthInfo;
   } catch {
     // Best-effort cold-start wake-up ping
+    return null;
   }
 }
 
 export async function analyzeMessage(
   text: string,
   externalSignal?: AbortSignal,
+  forceFallback = false,
 ): Promise<AnalyzeResponse> {
   const { signal, didTimeout, cleanup } = createTimeoutController(externalSignal);
   try {
+    const body = forceFallback ? { text, force_fallback: true } : { text };
     const response = await fetch(`${API_BASE}/api/analyze`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(body),
       signal,
     });
     if (!response.ok) {
@@ -103,7 +130,7 @@ export async function analyzeMessage(
         { isTimeout: true },
       );
     }
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (isAbortError(err)) {
       throw err;
     }
     throw new ApiError(
@@ -150,7 +177,7 @@ export async function analyzeUpload(
         { isTimeout: true },
       );
     }
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (isAbortError(err)) {
       throw err;
     }
     throw new ApiError(
@@ -189,7 +216,7 @@ export async function resolveBrief(
         { isTimeout: true },
       );
     }
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (isAbortError(err)) {
       throw err;
     }
     throw new ApiError(

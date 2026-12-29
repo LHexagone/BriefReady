@@ -37,8 +37,11 @@ export function formatSowHtml(input: ExportBundleInput, config: SowConfig): stri
     fields,
     deliverables,
     resolvedTensions,
+    resolvedVagueTerms = {},
     scopeLock,
     exclusions = [],
+    changeOrders = [],
+    calculatedTimeline,
     unmaskPii = false,
     piiReplacements = [],
   } = input;
@@ -48,20 +51,25 @@ export function formatSowHtml(input: ExportBundleInput, config: SowConfig): stri
 
   const symbol = CURRENCY_SYMBOLS[config.currency] ?? '$';
   const fmtMoney = (amt: number) => `${symbol}${Math.round(amt).toLocaleString('en-US')}`;
-  const totalFee = Math.max(0, config.totalFee);
-  const depositAmt = (totalFee * config.depositPct) / 100;
-  const betaAmt = (totalFee * config.betaPct) / 100;
-  const handoffAmt = totalFee - depositAmt - betaAmt;
+  const totalFee = Number.isFinite(config.totalFee) && config.totalFee >= 0 ? config.totalFee : 0;
+  const roundedTotal = Math.round(totalFee);
+  const rawDepositPct = Number.isFinite(config.depositPct) ? Math.max(0, Math.min(100, config.depositPct)) : 0;
+  const rawBetaPct = Number.isFinite(config.betaPct) ? Math.max(0, Math.min(100 - rawDepositPct, config.betaPct)) : 0;
+  const depositAmt = Math.min(roundedTotal, Math.round((roundedTotal * rawDepositPct) / 100));
+  const betaAmt = Math.min(roundedTotal - depositAmt, Math.round((roundedTotal * rawBetaPct) / 100));
+  const handoffAmt = Math.max(0, roundedTotal - depositAmt - betaAmt);
+  const handoffPct = Math.max(0, 100 - rawDepositPct - rawBetaPct);
 
   const proof = buildProofTrail(data, fields, resolvedTensions);
-  const issuedDate = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const issuedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   const milestones = [
-    { name: 'Milestone 1 — Kickoff Deposit', pct: config.depositPct, amt: depositAmt, trigger: 'Upon SOW sign-off (before work starts)' },
-    ...(config.betaPct > 0
-      ? [{ name: 'Milestone 2 — Beta / Staging Review', pct: config.betaPct, amt: betaAmt, trigger: 'Upon delivery of staging build for review' }]
+    { name: 'Milestone 1 — Kickoff Deposit', pct: rawDepositPct, amt: depositAmt, trigger: 'Upon SOW sign-off (before work starts)' },
+    ...(rawBetaPct > 0
+      ? [{ name: 'Milestone 2 — Beta / Staging Review', pct: rawBetaPct, amt: betaAmt, trigger: 'Upon delivery of staging build for review' }]
       : []),
-    { name: `Milestone ${config.betaPct > 0 ? '3' : '2'} — Final Handoff`, pct: config.handoffPct, amt: handoffAmt, trigger: 'Prior to production launch / source transfer' },
+    { name: `Milestone ${rawBetaPct > 0 ? '3' : '2'} — Final Handoff`, pct: handoffPct, amt: handoffAmt, trigger: 'Prior to production launch / source transfer' },
   ];
 
   return `<!doctype html>
@@ -113,9 +121,10 @@ export function formatSowHtml(input: ExportBundleInput, config: SowConfig): stri
       <thead>
         <tr>
           <th style="width:12%;">Ref</th>
-          <th style="width:42%;">Deliverable</th>
-          <th style="width:14%;">Status</th>
-          <th style="width:32%;">Acceptance Criteria</th>
+          <th style="width:36%;">Deliverable</th>
+          <th style="width:10%;">Phase</th>
+          <th style="width:12%;">Status</th>
+          <th style="width:30%;">Acceptance Criteria</th>
         </tr>
       </thead>
       <tbody>
@@ -125,6 +134,7 @@ export function formatSowHtml(input: ExportBundleInput, config: SowConfig): stri
           <tr>
             <td style="font-family:monospace;">${escapeHtml(d.br_id || `BR-${String(i + 1).padStart(3, '0')}`)}</td>
             <td>${escapeHtml(maybeRestore(d.item))}</td>
+            <td style="font-family:monospace;font-size:11px;">${escapeHtml(d.phase ?? 'MVP')}</td>
             <td>${escapeHtml(d.status)}</td>
             <td style="font-size:11px;color:#475569;">${escapeHtml(maybeRestore(d.acceptance_criteria ?? 'Confirm before start'))}</td>
           </tr>`,
@@ -185,11 +195,46 @@ export function formatSowHtml(input: ExportBundleInput, config: SowConfig): stri
                  )
                  .join('')}
              </tbody>
-           </table>`
+           </table>${proof.length > 20 ? `<p style="font-size:11px;color:#64748b;margin-top:6px;">Showing first 20 of ${proof.length} verified quotes.</p>` : ''}`
+    }
+
+    ${
+      calculatedTimeline
+        ? `<h2>Schedule Estimate</h2>
+           <p style="font-size:12px;color:#334155;">Estimated delivery window: <strong>${escapeHtml(calculatedTimeline.startDate)}</strong> to <strong>${escapeHtml(calculatedTimeline.estimatedEndDate)}</strong> (${calculatedTimeline.totalWorkingDays} working days · ~${calculatedTimeline.totalHours} hrs incl. ${calculatedTimeline.bufferDays} buffer day(s)).</p>`
+        : ''
+    }
+
+    ${
+      Object.values(resolvedVagueTerms).length > 0
+        ? `<h2>Clarified Ambiguous Terms</h2>
+           <ul>${Object.values(resolvedVagueTerms)
+             .map(
+               (vr) =>
+                 `<li><strong>&ldquo;${escapeHtml(maybeRestore(vr.term))}&rdquo;</strong> → ${escapeHtml(maybeRestore(vr.chosen_definition))} <em>(${escapeHtml(vr.provenance)})</em></li>`,
+             )
+             .join('')}</ul>`
+        : ''
+    }
+
+    ${
+      changeOrders.length > 0
+        ? `<h2>Logged Change Orders (v1 → v2)</h2>
+           <ul>${changeOrders
+             .map(
+               (co) =>
+                 `<li><strong>${escapeHtml(maybeRestore(co.summary))}</strong> (${escapeHtml(co.costDelta)} · ${escapeHtml(co.timelineDelta)}): &ldquo;${escapeHtml(maybeRestore(co.newRequestText))}&rdquo;</li>`,
+             )
+             .join('')}</ul>`
+        : ''
     }
 
     <div class="sig-grid">
-      <div class="sig"><strong>Client Acceptance</strong><br/>Name / Signature / Date</div>
+      <div class="sig"><strong>Client Acceptance</strong><br/>${
+        scopeLock.clientApproval
+          ? `${escapeHtml(scopeLock.clientApproval.approvedBy)} · Signed #${escapeHtml(scopeLock.clientApproval.receiptHash.slice(0, 8))} · ${escapeHtml(scopeLock.clientApproval.approvedAt.slice(0, 10))}`
+          : 'Name / Signature / Date'
+      }</div>
       <div class="sig"><strong>Builder / Agency Acceptance</strong><br/>Name / Signature / Date</div>
     </div>
   </main>

@@ -105,12 +105,12 @@ export function ConnectorOverlay({
       <path
         d={curve.d}
         fill="none"
-        stroke="#7a97bf"
+        stroke="var(--accent-info)"
         strokeWidth="1.5"
-        strokeDasharray="4 4"
+        className="flow-dash"
       />
-      <circle cx={curve.x1} cy={curve.y1} r="2.5" fill="#7a97bf" />
-      <circle cx={curve.x2} cy={curve.y2} r="2.5" fill="#7a97bf" />
+      <circle cx={curve.x1} cy={curve.y1} r="2.5" fill="var(--accent-info)" />
+      <circle cx={curve.x2} cy={curve.y2} r="2.5" fill="var(--accent-info)" />
     </svg>
   );
 }

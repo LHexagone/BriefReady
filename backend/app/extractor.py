@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import threading
 from typing import Any
 
 from app.config import settings
@@ -75,6 +76,7 @@ async def extract_requirements(
     return result
 
 
+_GEMINI_CLIENTS_LOCK = threading.Lock()
 _GEMINI_CLIENTS: dict[str, Any] = {}
 _RETRY_BACKOFFS = (1.0, 2.0)
 _RETRYABLE_ERROR_TOKENS = ("429", "rate", "timeout", "503", "unavailable", "deadline")
@@ -87,13 +89,14 @@ def get_gemini_client(api_key: str) -> Any:
             "GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in backend/.env "
             "or enable BRIEFREADY_MOCK_MODE=true for local demo mode."
         )
-    client = _GEMINI_CLIENTS.get(api_key)
-    if client is None:
-        from google import genai
+    with _GEMINI_CLIENTS_LOCK:
+        client = _GEMINI_CLIENTS.get(api_key)
+        if client is None:
+            from google import genai
 
-        client = genai.Client(api_key=api_key)
-        _GEMINI_CLIENTS[api_key] = client
-    return client
+            client = genai.Client(api_key=api_key)
+            _GEMINI_CLIENTS[api_key] = client
+        return client
 
 
 def _call_gemini_schema(

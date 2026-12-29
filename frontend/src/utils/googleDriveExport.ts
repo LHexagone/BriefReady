@@ -22,22 +22,25 @@ let inMemoryAuth: GoogleDriveAuthState = {
   accessToken: null,
   email: null,
 };
+let inMemoryExpiresAt: number | null = null;
 
 let gisLoadPromise: Promise<void> | null = null;
 
 interface GoogleOAuthTokenResponse {
   access_token?: string;
+  expires_in?: number;
   error?: string;
   error_description?: string;
 }
 
-interface GoogleOAuthGlobal {
+export interface GoogleOAuthGlobal {
   accounts?: {
     oauth2?: {
       initTokenClient: (config: {
         client_id: string;
         scope: string;
         callback: (response: GoogleOAuthTokenResponse) => void;
+        error_callback?: (error: { message?: string; type?: string }) => void;
       }) => {
         requestAccessToken: (override?: { prompt?: string }) => void;
       };
@@ -74,10 +77,14 @@ export async function resolveGoogleClientId(): Promise<string> {
 }
 
 export function getGoogleDriveAuthState(): GoogleDriveAuthState {
+  if (inMemoryExpiresAt !== null && Date.now() >= inMemoryExpiresAt) {
+    inMemoryAuth = { signedIn: false, accessToken: null, email: null };
+    inMemoryExpiresAt = null;
+  }
   return { ...inMemoryAuth };
 }
 
-function loadGisScript(): Promise<void> {
+export function loadGisScript(): Promise<void> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return Promise.reject(new Error('Google Sign-In is only available in the browser.'));
   }
@@ -86,6 +93,22 @@ function loadGisScript(): Promise<void> {
     return Promise.resolve();
   }
   if (gisLoadPromise) return gisLoadPromise;
+
+  const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SCRIPT_URL}"]`);
+  if (existing) {
+    gisLoadPromise = new Promise<void>((resolve, reject) => {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          gisLoadPromise = null;
+          reject(new Error('Failed to load Google Identity Services script.'));
+        },
+        { once: true },
+      );
+    });
+    return gisLoadPromise;
+  }
 
   gisLoadPromise = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
@@ -122,7 +145,10 @@ export async function signInWithGoogleDrive(): Promise<{
     throw new Error('Google Identity Services did not initialize properly.');
   }
 
-  const accessToken = await new Promise<string>((resolve, reject) => {
+  const { accessToken, expiresIn } = await new Promise<{
+    accessToken: string;
+    expiresIn: number;
+  }>((resolve, reject) => {
     const client = oauth2.initTokenClient({
       client_id: clientId,
       scope: DRIVE_SCOPE,
@@ -131,7 +157,13 @@ export async function signInWithGoogleDrive(): Promise<{
           reject(new Error(resp.error_description || resp.error || 'Google Sign-In cancelled.'));
           return;
         }
-        resolve(resp.access_token);
+        resolve({
+          accessToken: resp.access_token,
+          expiresIn: typeof resp.expires_in === 'number' && resp.expires_in > 0 ? resp.expires_in : 3600,
+        });
+      },
+      error_callback: (err) => {
+        reject(new Error(err?.message || 'Google Sign-In popup closed or blocked.'));
       },
     });
     client.requestAccessToken({ prompt: 'consent' });
@@ -151,12 +183,14 @@ export async function signInWithGoogleDrive(): Promise<{
   }
 
   inMemoryAuth = { signedIn: true, accessToken, email };
+  inMemoryExpiresAt = Date.now() + Math.max(60, expiresIn - 60) * 1000;
   return { accessToken, email };
 }
 
 export function signOutGoogleDrive(): void {
   const token = inMemoryAuth.accessToken;
   inMemoryAuth = { signedIn: false, accessToken: null, email: null };
+  inMemoryExpiresAt = null;
   if (token && typeof window !== 'undefined') {
     const win = window as unknown as { google?: GoogleOAuthGlobal };
     win.google?.accounts?.oauth2?.revoke?.(token);
@@ -187,7 +221,7 @@ export async function exportBriefToGoogleDrive(params: {
   htmlContent: string;
   accessToken: string;
 }): Promise<GoogleDriveUploadResult> {
-  const boundary = 'briefready_drive_boundary';
+  const boundary = `briefready_${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
   const safeName = params.title.trim() || 'BriefReady Project Brief';
   const metadata = {
     name: safeName,
@@ -208,6 +242,11 @@ export async function exportBriefToGoogleDrive(params: {
   );
 
   if (!response.ok) {
+    if (response.status === 401) {
+      inMemoryAuth = { signedIn: false, accessToken: null, email: null };
+      inMemoryExpiresAt = null;
+      throw new Error('Google Drive session expired. Please sign in again.');
+    }
     const errText = await response.text().catch(() => '');
     throw new Error(
       `Google Drive upload failed (${response.status}): ${errText || response.statusText}`,

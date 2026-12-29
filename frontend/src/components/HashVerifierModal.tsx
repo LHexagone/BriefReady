@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ShieldCheck, Upload } from 'lucide-react';
 import type { PersistedWorkspace } from '../types/brief';
 import { decryptWorkspaceBackup, isEncryptedBackup } from '../utils/cryptoBackup';
 import { computeScopeLockHash, parseWorkspaceJson } from '../utils/exporters';
+import { resolveProjectTitle } from '../utils/formatters';
 import { ModalShell } from './ModalShell';
 
 interface HashVerifierModalProps {
@@ -50,11 +51,7 @@ export function HashVerifierModal({ open, onClose }: HashVerifierModalProps) {
     const lockedAt = parsed.scopeLock?.lockedAt ?? '';
     const storedHash = (parsed.scopeLock?.lockHash ?? '').trim().toUpperCase();
     const expectedHash = (expectedInput.trim() || storedHash).toUpperCase();
-    const titleField = parsed.briefFields?.find((f) => f.key === 'project_title')?.value?.trim() ?? '';
-    const title =
-      titleField && titleField.toLowerCase() !== 'to be confirmed'
-        ? titleField
-        : 'Project Scope Brief';
+    const title = resolveProjectTitle(parsed.briefFields ?? [], parsed.activeSampleId);
 
     const computedHash = await computeScopeLockHash({
       title,
@@ -62,7 +59,24 @@ export function HashVerifierModal({ open, onClose }: HashVerifierModalProps) {
       fields: parsed.briefFields ?? [],
       deliverables: parsed.deliverables ?? [],
       assumptions: parsed.scopeLock?.acknowledgedAssumptions ?? [],
+      exclusions: parsed.exclusions ?? [],
     });
+
+    let matched = computedHash.toUpperCase() === expectedHash;
+    let usedLegacy = false;
+    if (!matched && parsed.exclusions && parsed.exclusions.length > 0) {
+      const legacyHash = await computeScopeLockHash({
+        title,
+        lockedAt,
+        fields: parsed.briefFields ?? [],
+        deliverables: parsed.deliverables ?? [],
+        assumptions: parsed.scopeLock?.acknowledgedAssumptions ?? [],
+      });
+      if (legacyHash.toUpperCase() === expectedHash) {
+        matched = true;
+        usedLegacy = true;
+      }
+    }
 
     if (!expectedHash) {
       setError(
@@ -71,15 +85,16 @@ export function HashVerifierModal({ open, onClose }: HashVerifierModalProps) {
       return;
     }
 
-    const ok = computedHash.toUpperCase() === expectedHash;
     setOutcome({
-      ok,
+      ok: matched,
       expectedHash,
       computedHash,
       title,
       lockedAt,
-      message: ok
-        ? 'Verified Match — zero tampering detected since Scope Lock.'
+      message: matched
+        ? usedLegacy
+          ? 'Verified Match (legacy v1 hash without exclusions) — zero tampering detected.'
+          : 'Verified Match — zero tampering detected since Scope Lock.'
         : 'Hash Mismatch — the brief contents differ from the original Scope Lock certificate.',
     });
   };
@@ -87,9 +102,13 @@ export function HashVerifierModal({ open, onClose }: HashVerifierModalProps) {
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    setRawJson(text);
-    void verify(text);
+    try {
+      const text = await file.text();
+      setRawJson(text);
+      void verify(text);
+    } catch {
+      setError('Could not read the selected file. Please try again.');
+    }
     e.target.value = '';
   };
 

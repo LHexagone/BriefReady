@@ -161,6 +161,25 @@ async def resolve_brief_updates(req: ResolveRequest) -> ResolutionDiff:
         raw = RawResolutionResult.model_validate_json(text_resp)
         return verify_resolution(reply_corpus, reply_segments, req, raw)
 
+    fallback_model = (settings.gemini_fallback_model or "").strip()
+    if fallback_model and fallback_model != settings.gemini_model:
+        fb_text, fb_err = await generate_json_with_retry(
+            client=client,
+            model_name=fallback_model,
+            prompt=prompt,
+            system_instruction=RESOLVE_SYSTEM_INSTRUCTION,
+            response_schema=RawResolutionResult,
+            empty_error_message="Fallback model returned an empty resolution response.",
+        )
+        if fb_text is not None:
+            raw = RawResolutionResult.model_validate_json(fb_text)
+            return verify_resolution(reply_corpus, reply_segments, req, raw)
+        last_err = fb_err
+
+    if settings.enable_deterministic_fallback:
+        raw = _mock_resolve(req, reply_corpus)
+        return verify_resolution(reply_corpus, reply_segments, req, raw)
+
     raise ExtractorError(f"Failed to verify client reply with Gemini Flash: {last_err}")
 
 

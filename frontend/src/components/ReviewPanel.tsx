@@ -13,32 +13,42 @@ import type {
   HighlightSpan,
   RequirementStatus,
   ResolvedTension,
+  VagueTerm,
+  VagueTermResolution,
 } from '../types/brief';
+import { useLanguage } from '../i18n/LanguageContext';
 import { RiskBadge, StatusBadge } from './Badges';
 
 interface ReviewPanelProps {
   data: AnalyzeResponse;
   activeCardId: string | null;
   resolvedTensions?: Record<string, ResolvedTension>;
+  resolvedVagueTerms?: Record<string, VagueTermResolution>;
   clientView?: boolean;
   onHighlight: (spans: HighlightSpan[], cardId: string) => void;
   onQuickResolveTension?: (tensionId: string, choice: 'a' | 'b') => void;
   onAskClientTension?: (tensionId: string) => void;
   onAddExclusion?: (clause: string) => void;
   onPickVagueChoice?: (term: string, choice: string) => void;
+  onResolveVagueTerm?: (vt: VagueTerm, definition: string, sendToClient: boolean) => void;
+  onClearVagueResolution?: (vagueTermId: string) => void;
 }
 
 export function ReviewPanel({
   data,
   activeCardId,
   resolvedTensions = {},
+  resolvedVagueTerms = {},
   clientView = false,
   onHighlight,
   onQuickResolveTension,
   onAskClientTension,
   onAddExclusion,
   onPickVagueChoice,
+  onResolveVagueTerm,
+  onClearVagueResolution,
 }: ReviewPanelProps) {
+  const { t } = useLanguage();
   const [showAllReqs, setShowAllReqs] = useState(false);
   const [showQuarantine, setShowQuarantine] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'All' | RequirementStatus>('All');
@@ -61,7 +71,7 @@ export function ReviewPanel({
           id="tensions-heading"
           className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]"
         >
-          Feasibility Tensions &amp; Risks
+          {t.review.heading}
         </h2>
 
         <button
@@ -83,7 +93,7 @@ export function ReviewPanel({
         </button>
       </div>
 
-      <div className="space-y-2.5 p-4">
+      <div className="stagger-children space-y-2.5 p-4">
         {data.deterministic_checks && data.deterministic_checks.length > 0 && (
           <div className="space-y-1.5 rounded-[10px] border border-[#c9ab6b]/35 bg-[#c9ab6b]/10 p-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#c9ab6b]">
@@ -303,15 +313,19 @@ export function ReviewPanel({
             <div className="space-y-1.5">
               {data.vague_terms.map((vt) => {
                 const isSelected = activeCardId === vt.id;
+                const vagueRes = resolvedVagueTerms[vt.id];
                 return (
                   <div
                     key={vt.id}
                     data-connector-card={vt.id}
-                    className="card space-y-2 px-3 py-2.5 text-left transition hover:border-[#363c4d]"
+                    className="card space-y-2 px-3 py-2.5 text-left transition hover:border-[var(--border-strong)]"
                     style={{
                       borderColor: isSelected
                         ? 'var(--accent-info)'
-                        : 'var(--border-subtle)',
+                        : vagueRes
+                          ? 'var(--border-success)'
+                          : 'var(--border-subtle)',
+                      backgroundColor: vagueRes ? 'var(--tint-success)' : undefined,
                     }}
                   >
                     <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
@@ -322,60 +336,104 @@ export function ReviewPanel({
                         }
                         className="flex min-w-0 flex-1 items-start gap-2 text-left text-xs"
                       >
-                        <HelpCircle
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                          strokeWidth={1.75}
-                          style={{ color: 'var(--accent-warning)' }}
-                          aria-hidden="true"
-                        />
+                        {vagueRes ? (
+                          <CheckCircle2
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            strokeWidth={1.75}
+                            style={{ color: 'var(--accent-success)' }}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <HelpCircle
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            strokeWidth={1.75}
+                            style={{ color: 'var(--accent-warning)' }}
+                            aria-hidden="true"
+                          />
+                        )}
                         <div className="min-w-0">
-                          <span className="font-semibold text-[#e2e6ec]">
+                          <span className="font-semibold text-[var(--text-primary)]">
                             &ldquo;{vt.term}&rdquo;
                           </span>{' '}
-                          <span className="text-[#8b95a5]">{vt.clarification_note}</span>
+                          {vagueRes ? (
+                            <span className="text-[var(--text-secondary)]">
+                              → {vagueRes.chosen_definition}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--text-secondary)]">
+                              {vt.clarification_note}
+                            </span>
+                          )}
                         </div>
                       </button>
                       <div className="flex shrink-0 items-center gap-2 pl-5 text-[11px] sm:pl-0">
-                        {vt.source_label && (
-                          <span className="text-[#7a97bf]">{vt.source_label}</span>
-                        )}
-                        <span className="font-medium text-[#636d7e]">
-                          {vt.risk_type} risk
-                        </span>
-                        {!clientView && onAddExclusion && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onAddExclusion(
-                                `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
-                              )
-                            }
-                            className="rounded border border-[#363c4d] px-1.5 py-0.5 text-[10px] font-medium text-[#c9ab6b] hover:bg-[#1e222c]"
-                          >
-                            + Boundary Clause
-                          </button>
+                        {vagueRes ? (
+                          <>
+                            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[9px] text-[var(--text-muted)]">
+                              {vagueRes.provenance}
+                            </span>
+                            {!clientView && onClearVagueResolution && (
+                              <button
+                                type="button"
+                                onClick={() => onClearVagueResolution(vt.id)}
+                                className="text-[10px] font-medium text-[var(--text-muted)] underline hover:text-[var(--text-primary)]"
+                              >
+                                Undo
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {vt.source_label && (
+                              <span style={{ color: 'var(--accent-info)' }}>{vt.source_label}</span>
+                            )}
+                            <span className="font-medium text-[var(--text-muted)]">
+                              {vt.risk_type} risk
+                            </span>
+                            {!clientView && onAddExclusion && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onAddExclusion(
+                                    `Boundary: "${vt.term}" is limited to the agreed standard baseline unless scoped separately.`,
+                                  )
+                                }
+                                className="rounded border border-[var(--border-strong)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-warning)] hover:bg-[var(--bg-card-hover)]"
+                              >
+                                + Boundary Clause
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
 
-                    {!clientView && vt.suggested_choices && vt.suggested_choices.length > 0 && onPickVagueChoice && (
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[#242834]/70 pl-5 pt-2">
-                        <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
-                          Measurable quick-picks:
-                        </span>
-                        {vt.suggested_choices.slice(0, 3).map((choice) => (
-                          <button
-                            key={choice}
-                            type="button"
-                            onClick={() => onPickVagueChoice(vt.term, choice)}
-                            title="Add this measurable option to client questions"
-                            className="rounded-full border border-[#363c4d] bg-[#0e1015] px-2.5 py-0.5 text-[10px] text-[var(--text-secondary)] transition hover:border-[#7a97bf] hover:text-[#e2e6ec]"
-                          >
-                            + {choice}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    {!clientView &&
+                      !vagueRes &&
+                      vt.suggested_choices &&
+                      vt.suggested_choices.length > 0 &&
+                      (onResolveVagueTerm || onPickVagueChoice) && (
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)]/70 pl-5 pt-2">
+                          <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                            Measurable quick-picks:
+                          </span>
+                          {vt.suggested_choices.slice(0, 3).map((choice) => (
+                            <button
+                              key={choice}
+                              type="button"
+                              onClick={() =>
+                                onResolveVagueTerm
+                                  ? onResolveVagueTerm(vt, choice, true)
+                                  : onPickVagueChoice?.(vt.term, choice)
+                              }
+                              title="Record this measurable option and add to client questions"
+                              className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2.5 py-0.5 text-[10px] text-[var(--text-secondary)] transition hover:border-[var(--accent-info)] hover:text-[var(--text-primary)]"
+                            >
+                              + {choice}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                   </div>
                 );
               })}

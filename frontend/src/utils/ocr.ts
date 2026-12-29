@@ -96,6 +96,8 @@ async function getOcrWorker(): Promise<TesseractWorker> {
 }
 
 export async function terminateOcrWorker(): Promise<void> {
+  const pendingJob = jobQueue;
+  await pendingJob.catch(() => undefined);
   const pending = workerPromise;
   workerPromise = null;
   if (pending) {
@@ -184,6 +186,9 @@ async function processPdfFile(
     pdf = await loadingTask.promise;
   } catch (err) {
     await loadingTask.destroy().catch(() => undefined);
+    if (signal?.aborted || (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError')) {
+      throw err;
+    }
     if (err && typeof err === 'object' && 'name' in err && err.name === 'PasswordException') {
       throw new Error(
         `'${file.name}' is password-protected or encrypted. Please upload an unlocked PDF.`,
@@ -269,6 +274,7 @@ async function processPdfFile(
       } finally {
         canvas.width = 0;
         canvas.height = 0;
+        page.cleanup?.();
       }
     }
 

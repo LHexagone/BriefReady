@@ -33,7 +33,7 @@ export function StepJourneyBar({
   ];
 
   return (
-    <nav aria-label="BriefReady workflow steps" className="overflow-x-auto">
+    <nav aria-label="BriefReady workflow steps" className="no-scrollbar overflow-x-auto">
       <ol
         className={`flex min-w-max items-center ${compact ? 'gap-1' : 'gap-1.5'} text-[11px] font-medium`}
       >
@@ -111,8 +111,8 @@ export function StepJourneyBar({
 
           const chipClass = `inline-flex items-center gap-1.5 rounded-full border ${
             compact ? 'px-2.5 py-1' : 'px-3 py-1'
-          } transition ${
-            canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[#e2e6ec]' : 'cursor-default'
+          } transition-all duration-150 ${
+            canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]' : 'cursor-default'
           }`;
 
           const chipStyle: React.CSSProperties = {
@@ -133,6 +133,7 @@ export function StepJourneyBar({
                 : isReachable
                   ? 'var(--text-secondary)'
                   : 'var(--text-muted)',
+            boxShadow: isActive ? '0 0 0 1px rgba(122, 151, 191, 0.25)' : undefined,
           };
 
           return (

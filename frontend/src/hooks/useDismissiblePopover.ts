@@ -11,12 +11,15 @@ export function useDismissiblePopover(
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.('[role="dialog"][aria-modal="true"]')) return;
       if (ref.current && !ref.current.contains(e.target as Node)) {
         onClose();
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
         onClose();
       }
     };

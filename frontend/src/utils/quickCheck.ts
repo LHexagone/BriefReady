@@ -46,12 +46,20 @@ export function runQuickCheck(text: string): QuickCheckPill[] {
 
   // 1. Conflicting currency figures
   const amounts = new Set<string>();
+  const displayAmounts: string[] = [];
   for (const m of trimmed.matchAll(CURRENCY_RE)) {
     const raw = m[0].replace(/\s+/g, '');
-    amounts.add(raw);
+    const symbol = raw[0] ?? '';
+    const num = parseFloat((m[1] ?? '').replace(/,/g, ''));
+    const mult = m[2] ? 1000 : 1;
+    const key = Number.isFinite(num) ? `${symbol}${num * mult}` : raw;
+    if (!amounts.has(key)) {
+      amounts.add(key);
+      displayAmounts.push(raw);
+    }
   }
   if (amounts.size >= 2) {
-    const list = Array.from(amounts).slice(0, 3).join(' vs ');
+    const list = displayAmounts.slice(0, 3).join(' vs ');
     pills.push({
       id: 'budget-conflict',
       severity: 'danger',

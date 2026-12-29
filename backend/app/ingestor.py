@@ -5,6 +5,7 @@ with exact character offsets inside the concatenated canonical text.
 Never logs client message or document contents.
 """
 
+import html
 import io
 import re
 import xml.etree.ElementTree as ET
@@ -42,6 +43,10 @@ _NON_SPEAKER_LABELS = frozenset(
 )
 
 
+_HTML_STYLE_SCRIPT_RE = re.compile(
+    r"<(style|script)\b[^>]*>.*?</\1>",
+    re.IGNORECASE | re.DOTALL,
+)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _MULTI_WHITESPACE_RE = re.compile(r"\s+")
 _WORD_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
@@ -254,6 +259,12 @@ def _extract_docx_parts_stdlib(file_bytes: bytes, filename: str) -> list[str]:
     """Fallback DOCX text extractor using stdlib zipfile + ElementTree when python-docx/lxml is unavailable."""
     try:
         with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            info = zf.getinfo("word/document.xml")
+            if info.file_size > settings.max_file_size_bytes * 4:
+                raise IngestionError(
+                    f"'{filename}' is too large after decompression and cannot be processed safely.",
+                    status_code=422,
+                )
             xml_bytes = zf.read("word/document.xml")
         root = ET.fromstring(xml_bytes)
     except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
@@ -348,7 +359,9 @@ def extract_eml_segments(content: bytes, filename: str) -> list[dict[str, Any]]:
             if isinstance(raw_body, bytes):
                 raw_body = raw_body.decode("utf-8", errors="replace")
             if text_part.get_content_type() == "text/html":
-                body = _HTML_TAG_RE.sub(" ", str(raw_body))
+                stripped_html = _HTML_STYLE_SCRIPT_RE.sub(" ", str(raw_body))
+                body = _HTML_TAG_RE.sub(" ", stripped_html)
+                body = html.unescape(body)
                 body = _MULTI_WHITESPACE_RE.sub(" ", body).strip()
             else:
                 body = normalize_newlines(str(raw_body)).strip()

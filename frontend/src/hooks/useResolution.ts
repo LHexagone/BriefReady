@@ -10,12 +10,13 @@ import type {
   ResolutionDiff,
   ResolvedTension,
 } from '../types/brief';
-import { ApiError, resolveBrief } from '../utils/api';
+import { ApiError, isAbortError, resolveBrief } from '../utils/api';
 import { resolveMatchingQuestions } from '../utils/formatters';
 import { maskPII } from '../utils/piiMasker';
 
 interface UseResolutionOptions {
   result: AnalyzeResponse | null;
+  locked?: boolean;
   briefFields: EditableBriefField[];
   setBriefFields: Dispatch<SetStateAction<EditableBriefField[]>>;
   deliverables: EditableDeliverable[];
@@ -24,7 +25,7 @@ interface UseResolutionOptions {
   setQuestions: Dispatch<SetStateAction<EditableQuestion[]>>;
   maskEnabled: boolean;
   toDraftBriefObject: (fields: EditableBriefField[]) => DraftBrief;
-  setRightTab: (tab: 'all' | 'risks' | 'brief' | 'questions' | 'resolve' | 'map') => void;
+  onOpenResolveView: () => void;
   setError: (err: { message: string; retryable: boolean } | null) => void;
   setRetryCountdown: (seconds: number) => void;
   showToast: (message: string, kind?: 'success' | 'error') => void;
@@ -32,6 +33,7 @@ interface UseResolutionOptions {
 
 export function useResolution({
   result,
+  locked = false,
   briefFields,
   setBriefFields,
   deliverables,
@@ -40,7 +42,7 @@ export function useResolution({
   setQuestions,
   maskEnabled,
   toDraftBriefObject,
-  setRightTab,
+  onOpenResolveView,
   setError,
   setRetryCountdown,
   showToast,
@@ -92,12 +94,12 @@ export function useResolution({
         );
         if (controller.signal.aborted) return;
         setPendingDiff(diff);
-        setRightTab('resolve');
+        onOpenResolveView();
         showToast(
           `Verified ${diff.verified_quotes_count} resolution quote${diff.verified_quotes_count === 1 ? '' : 's'}`,
         );
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (isAbortError(err)) return;
         if (err instanceof ApiError) {
           if (err.status === 429 && err.retryAfterSeconds) {
             setRetryCountdown(err.retryAfterSeconds);
@@ -125,15 +127,37 @@ export function useResolution({
       replyRound,
       maskEnabled,
       toDraftBriefObject,
-      setRightTab,
+      onOpenResolveView,
       setError,
       setRetryCountdown,
       showToast,
     ],
   );
 
+  const acceptedInRoundRef = useRef(false);
+
+  const finalizeIfEmpty = useCallback(
+    (next: ResolutionDiff, label: string): ResolutionDiff | null => {
+      const remaining =
+        next.resolved_tensions.length +
+        next.updated_brief_fields.length +
+        next.promoted_deliverables.length +
+        (next.scope_creep_alerts?.length ?? 0);
+      if (remaining > 0) return next;
+      if (acceptedInRoundRef.current) {
+        setQuestions((prev) => resolveMatchingQuestions(prev, { kind: 'inline_answers', source: label }));
+        setReplyRound((r) => r + 1);
+        acceptedInRoundRef.current = false;
+      }
+      return null;
+    },
+    [setQuestions],
+  );
+
   const handleAcceptTension = useCallback(
     (rt: ResolvedTension) => {
+      if (locked) return;
+      acceptedInRoundRef.current = true;
       const label = pendingDiff?.reply_source_label ?? `Client Reply #${replyRound}`;
       const riskType = result?.feasibility_tensions.find((t) => t.id === rt.tension_id)?.risk_type;
       setResolvedTensions((prev) => ({ ...prev, [rt.tension_id]: rt }));
@@ -149,19 +173,24 @@ export function useResolution({
       );
       setPendingDiff((prev) =>
         prev
-          ? {
-              ...prev,
-              resolved_tensions: prev.resolved_tensions.filter((x) => x.tension_id !== rt.tension_id),
-            }
+          ? finalizeIfEmpty(
+              {
+                ...prev,
+                resolved_tensions: prev.resolved_tensions.filter((x) => x.tension_id !== rt.tension_id),
+              },
+              label,
+            )
           : null,
       );
       showToast(`Resolved tension: ${rt.title}`);
     },
-    [pendingDiff, replyRound, result, setQuestions, showToast],
+    [locked, pendingDiff, replyRound, result, setQuestions, showToast, finalizeIfEmpty],
   );
 
   const handleAcceptField = useCallback(
     (fu: BriefFieldUpdate) => {
+      if (locked) return;
+      acceptedInRoundRef.current = true;
       const label = pendingDiff?.reply_source_label ?? `Client Reply #${replyRound}`;
       setBriefFields((prev) =>
         prev.map((f) => {
@@ -196,21 +225,26 @@ export function useResolution({
       );
       setPendingDiff((prev) =>
         prev
-          ? {
-              ...prev,
-              updated_brief_fields: prev.updated_brief_fields.filter(
-                (x) => x.field_key !== fu.field_key,
-              ),
-            }
+          ? finalizeIfEmpty(
+              {
+                ...prev,
+                updated_brief_fields: prev.updated_brief_fields.filter(
+                  (x) => x.field_key !== fu.field_key,
+                ),
+              },
+              label,
+            )
           : null,
       );
       showToast(`Updated ${fu.field_label} (Client-Stated)`);
     },
-    [pendingDiff, replyRound, setBriefFields, setQuestions, showToast],
+    [locked, pendingDiff, replyRound, setBriefFields, setQuestions, showToast, finalizeIfEmpty],
   );
 
   const handleAcceptDeliverable = useCallback(
     (pd: PromotedDeliverable) => {
+      if (locked) return;
+      acceptedInRoundRef.current = true;
       const label = pendingDiff?.reply_source_label ?? `Client Reply #${replyRound}`;
       setDeliverables((prev) =>
         prev.map((d) =>
@@ -234,43 +268,60 @@ export function useResolution({
       );
       setPendingDiff((prev) =>
         prev
-          ? {
-              ...prev,
-              promoted_deliverables: prev.promoted_deliverables.filter(
-                (x) => x.deliverable_id !== pd.deliverable_id,
-              ),
-            }
+          ? finalizeIfEmpty(
+              {
+                ...prev,
+                promoted_deliverables: prev.promoted_deliverables.filter(
+                  (x) => x.deliverable_id !== pd.deliverable_id,
+                ),
+              },
+              label,
+            )
           : null,
       );
       showToast(`Confirmed deliverable: ${pd.item}`);
     },
-    [pendingDiff, replyRound, setDeliverables, setQuestions, showToast],
+    [locked, pendingDiff, replyRound, setDeliverables, setQuestions, showToast, finalizeIfEmpty],
   );
 
-  const handleRejectItem = useCallback((kind: 'tension' | 'field' | 'deliverable', id: string) => {
-    setPendingDiff((prev) => {
-      if (!prev) return null;
-      if (kind === 'tension') {
-        return {
-          ...prev,
-          resolved_tensions: prev.resolved_tensions.filter((x) => x.tension_id !== id),
-        };
-      }
-      if (kind === 'field') {
-        return {
-          ...prev,
-          updated_brief_fields: prev.updated_brief_fields.filter((x) => x.field_key !== id),
-        };
-      }
-      return {
-        ...prev,
-        promoted_deliverables: prev.promoted_deliverables.filter((x) => x.deliverable_id !== id),
-      };
-    });
-  }, []);
+  const handleRejectItem = useCallback(
+    (kind: 'tension' | 'field' | 'deliverable', id: string) => {
+      setPendingDiff((prev) => {
+        if (!prev) return null;
+        const label = prev.reply_source_label ?? `Client Reply #${replyRound}`;
+        if (kind === 'tension') {
+          return finalizeIfEmpty(
+            {
+              ...prev,
+              resolved_tensions: prev.resolved_tensions.filter((x) => x.tension_id !== id),
+            },
+            label,
+          );
+        }
+        if (kind === 'field') {
+          return finalizeIfEmpty(
+            {
+              ...prev,
+              updated_brief_fields: prev.updated_brief_fields.filter((x) => x.field_key !== id),
+            },
+            label,
+          );
+        }
+        return finalizeIfEmpty(
+          {
+            ...prev,
+            promoted_deliverables: prev.promoted_deliverables.filter((x) => x.deliverable_id !== id),
+          },
+          label,
+        );
+      });
+    },
+    [replyRound, finalizeIfEmpty],
+  );
 
   const handleAcceptAll = useCallback(() => {
-    if (!pendingDiff) return;
+    if (locked || !pendingDiff) return;
+    acceptedInRoundRef.current = false;
     const label = pendingDiff.reply_source_label ?? `Client Reply #${replyRound}`;
     const timestamp = new Date().toLocaleTimeString();
 
@@ -368,6 +419,7 @@ export function useResolution({
     setReplyRound((r) => r + 1);
     showToast('All verified updates applied to brief');
   }, [
+    locked,
     pendingDiff,
     replyRound,
     result,
@@ -376,6 +428,23 @@ export function useResolution({
     setQuestions,
     showToast,
   ]);
+
+  const handleDismissScopeCreepAlert = useCallback(
+    (alertId: string) => {
+      setPendingDiff((prev) => {
+        if (!prev) return null;
+        const label = prev.reply_source_label ?? `Client Reply #${replyRound}`;
+        return finalizeIfEmpty(
+          {
+            ...prev,
+            scope_creep_alerts: (prev.scope_creep_alerts ?? []).filter((a) => a.id !== alertId),
+          },
+          label,
+        );
+      });
+    },
+    [replyRound, finalizeIfEmpty],
+  );
 
   return {
     resolvedTensions,
@@ -390,6 +459,7 @@ export function useResolution({
     handleAcceptField,
     handleAcceptDeliverable,
     handleRejectItem,
+    handleDismissScopeCreepAlert,
     handleAcceptAll,
   };
 }

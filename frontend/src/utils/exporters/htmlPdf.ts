@@ -9,7 +9,11 @@ import {
   type ExportBundleInput,
 } from './shared';
 
-export function formatClientReadyHtml(input: ExportBundleInput): string {
+export function formatClientReadyHtml(
+  input: ExportBundleInput,
+  options?: { includeToolbar?: boolean },
+): string {
+  const includeToolbar = options?.includeToolbar ?? true;
   const {
     data,
     fields,
@@ -180,7 +184,7 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
             (rt) => `
               <article class="field-card accent-emerald">
                 <div class="field-head">
-                  <span class="field-label">${escapeHtml(rt.title)}</span>
+                  <span class="field-label">${escapeHtml(maybeRestore(rt.title))}</span>
                   <span class="pill pill-emerald"><span class="pill-dot"></span>Resolved</span>
                 </div>
                 <p class="field-val">${escapeHtml(maybeRestore(rt.resolution_summary))}</p>
@@ -1089,7 +1093,9 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
   </style>
 </head>
 <body>
-  <div class="toolbar no-print">
+  ${
+    includeToolbar
+      ? `<div class="toolbar no-print">
     <div class="toolbar-left">
       <span class="toolbar-dot" aria-hidden="true"></span>
       <span>BriefReady Client-Ready Export · 100% local</span>
@@ -1097,7 +1103,9 @@ export function formatClientReadyHtml(input: ExportBundleInput): string {
     <button type="button" class="print-btn" onclick="window.print()">
       Print / Save as PDF
     </button>
-  </div>
+  </div>`
+      : ''
+  }
 
   <main class="sheet">
     <div class="accent-bar"></div>

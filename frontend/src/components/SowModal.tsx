@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FileCode2, FileDown, FileText } from 'lucide-react';
-import { CURRENCY_SYMBOLS, type CurrencyCode } from '../utils/ambiguityCost';
+import { CURRENCY_SYMBOLS, loadRateConfig, type CurrencyCode } from '../utils/ambiguityCost';
 import {
   DEFAULT_SOW_CONFIG,
   downloadTextFile,
@@ -15,6 +15,9 @@ import { ModalShell } from './ModalShell';
 interface SowModalProps {
   open: boolean;
   bundle: ExportBundleInput;
+  config?: SowConfig;
+  onChangeConfig?: (next: SowConfig) => void;
+  vaultClientTags?: string[];
   onClose: () => void;
   onExported?: (msg: string) => void;
 }
@@ -25,8 +28,42 @@ const PRESETS: Array<{ label: string; deposit: number; beta: number; handoff: nu
   { label: '30 / 40 / 30', deposit: 30, beta: 40, handoff: 30 },
 ];
 
-export function SowModal({ open, bundle, onClose, onExported }: SowModalProps) {
-  const [config, setConfig] = useState<SowConfig>(DEFAULT_SOW_CONFIG);
+export function SowModal({
+  open,
+  bundle,
+  config: controlledConfig,
+  onChangeConfig,
+  vaultClientTags = [],
+  onClose,
+  onExported,
+}: SowModalProps) {
+  const rateConfig = loadRateConfig();
+  const [internalConfig, setInternalConfig] = useState<SowConfig>(() => {
+    const tagLower = vaultClientTags.map((t) => t.toLowerCase());
+    const currency: CurrencyCode = tagLower.some((t) => t.includes('inr'))
+      ? 'INR'
+      : tagLower.some((t) => t.includes('eur'))
+        ? 'EUR'
+        : tagLower.some((t) => t.includes('gbp'))
+          ? 'GBP'
+          : rateConfig.currency;
+    const revMatch = vaultClientTags.join(' ').match(/(\d+)[\s-]*(round|revision)/i);
+    return {
+      ...DEFAULT_SOW_CONFIG,
+      currency,
+      revisionCap: revMatch ? Number(revMatch[1]) || 2 : DEFAULT_SOW_CONFIG.revisionCap,
+    };
+  });
+  const config = controlledConfig ?? internalConfig;
+  const setConfig = (updater: SowConfig | ((prev: SowConfig) => SowConfig)) => {
+    const next = typeof updater === 'function' ? updater(config) : updater;
+    setInternalConfig(next);
+    onChangeConfig?.(next);
+  };
+  const estimatedFromTimeline =
+    bundle.calculatedTimeline && rateConfig.hourlyRate > 0
+      ? Math.round(bundle.calculatedTimeline.totalHours * rateConfig.hourlyRate)
+      : null;
 
   const sym = CURRENCY_SYMBOLS[config.currency] ?? '$';
   const fmt = (pct: number) =>
@@ -85,7 +122,21 @@ export function SowModal({ open, bundle, onClose, onExported }: SowModalProps) {
           </select>
         </label>
         <label className="space-y-1 text-xs sm:col-span-2">
-          <span className="text-[var(--text-secondary)]">Total Fixed Fee</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[var(--text-secondary)]">Total Fixed Fee</span>
+            {estimatedFromTimeline !== null && estimatedFromTimeline > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setConfig((c) => ({ ...c, totalFee: estimatedFromTimeline, currency: rateConfig.currency }))
+                }
+                className="text-[10px] font-medium underline"
+                style={{ color: 'var(--accent-info)' }}
+              >
+                Use timeline est. ({CURRENCY_SYMBOLS[rateConfig.currency]}{estimatedFromTimeline.toLocaleString('en-US')})
+              </button>
+            )}
+          </div>
           <input
             type="number"
             min={0}

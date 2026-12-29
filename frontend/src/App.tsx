@@ -1,9 +1,24 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Loader2, Lock, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  Download,
+  FileText,
+  LayoutGrid,
+  Loader2,
+  Lock,
+  MessageSquareQuote,
+  Network,
+  RefreshCw,
+  Shield,
+} from 'lucide-react';
 import { AuditSummaryBar } from './components/AuditSummaryBar';
 import { BoundariesStepView } from './components/BoundariesStepView';
 import { ConnectorOverlay } from './components/ConnectorOverlay';
 import { DraftBriefEditor } from './components/DraftBriefEditor';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import type { WorkspaceStep } from './components/StepJourneyBar';
 import type { InfoModalTab } from './components/InfoModal';
@@ -12,12 +27,25 @@ import { InteractiveBackground } from './components/InteractiveBackground';
 import { ModalShell } from './components/ModalShell';
 import { QuestionsPanel } from './components/QuestionsPanel';
 import { QuoteHighlighter } from './components/QuoteHighlighter';
-import { ResolutionDrawer } from './components/ResolutionDrawer';
 import { ReviewPanel } from './components/ReviewPanel';
 import { Toast, type ToastState } from './components/Toast';
 
+const loadChangeOrder = () => import('./components/ChangeOrderModal');
+const loadCommandPalette = () => import('./components/CommandPaletteModal');
+const loadExportHub = () => import('./components/ExportHubModal');
+const loadHashVerifier = () => import('./components/HashVerifierModal');
+const loadInfo = () => import('./components/InfoModal');
+const loadScopeCreep = () => import('./components/ScopeCreepModal');
+const loadScopeFlowMap = () => import('./components/ScopeFlowMap');
+const loadScopeLock = () => import('./components/ScopeLockModal');
+const loadTimeline = () => import('./components/TimelineCalculatorModal');
+const loadSow = () => import('./components/SowModal');
+
 const ChangeOrderModal = lazy(() =>
-  import('./components/ChangeOrderModal').then((m) => ({ default: m.ChangeOrderModal })),
+  loadChangeOrder().then((m) => ({ default: m.ChangeOrderModal })),
+);
+const CommandPaletteModal = lazy(() =>
+  loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })),
 );
 const ClientApproveView = lazy(() =>
   import('./components/ClientApproveView').then((m) => ({ default: m.ClientApproveView })),
@@ -26,31 +54,43 @@ const ClientReplyView = lazy(() =>
   import('./components/ClientReplyView').then((m) => ({ default: m.ClientReplyView })),
 );
 const ExportHubModal = lazy(() =>
-  import('./components/ExportHubModal').then((m) => ({ default: m.ExportHubModal })),
+  loadExportHub().then((m) => ({ default: m.ExportHubModal })),
 );
 const HashVerifierModal = lazy(() =>
-  import('./components/HashVerifierModal').then((m) => ({ default: m.HashVerifierModal })),
+  loadHashVerifier().then((m) => ({ default: m.HashVerifierModal })),
 );
 const InfoModal = lazy(() =>
-  import('./components/InfoModal').then((m) => ({ default: m.InfoModal })),
+  loadInfo().then((m) => ({ default: m.InfoModal })),
 );
 const ScopeCreepModal = lazy(() =>
-  import('./components/ScopeCreepModal').then((m) => ({ default: m.ScopeCreepModal })),
+  loadScopeCreep().then((m) => ({ default: m.ScopeCreepModal })),
 );
 const ScopeFlowMap = lazy(() =>
-  import('./components/ScopeFlowMap').then((m) => ({ default: m.ScopeFlowMap })),
+  loadScopeFlowMap().then((m) => ({ default: m.ScopeFlowMap })),
 );
 const ScopeLockModal = lazy(() =>
-  import('./components/ScopeLockModal').then((m) => ({ default: m.ScopeLockModal })),
+  loadScopeLock().then((m) => ({ default: m.ScopeLockModal })),
+);
+const TimelineCalculatorModal = lazy(() =>
+  loadTimeline().then((m) => ({
+    default: m.TimelineCalculatorModal,
+  })),
+);
+const TimelineCalculatorPanel = lazy(() =>
+  loadTimeline().then((m) => ({
+    default: m.TimelineCalculatorPanel,
+  })),
 );
 const SowModal = lazy(() =>
-  import('./components/SowModal').then((m) => ({ default: m.SowModal })),
+  loadSow().then((m) => ({ default: m.SowModal })),
 );
 import { SAMPLE_MESSAGES } from './data/samples';
+import { useLanguage } from './i18n/LanguageContext';
 import { useResolution } from './hooks/useResolution';
 import { INITIAL_SCOPE_LOCK, useScopeLock } from './hooks/useScopeLock';
 import type {
   AnalyzeResponse,
+  ChangeOrderRecord,
   DraftBrief,
   EditableBriefField,
   EditableDeliverable,
@@ -58,15 +98,27 @@ import type {
   HighlightSpan,
   PersistedWorkspace,
   QuestionPriority,
+  TimelineConfigState,
+  VagueTerm,
+  VagueTermResolution,
   WorkspaceSnapshot,
 } from './types/brief';
 import {
   ApiError,
   analyzeMessage,
   analyzeUpload,
+  isAbortError,
   pingHealth,
 } from './utils/api';
+import { computeReadinessScore } from './utils/readiness';
 import {
+  calculateTimeline,
+  formatCalculatedTimelineIcs,
+  getTodayIso,
+} from './utils/timelineCalculator';
+import { resolveProjectTitle } from './utils/formatters';
+import {
+  DEFAULT_SOW_CONFIG,
   downloadTextFile,
   exportBriefPdf,
   exportBriefWordDoc,
@@ -77,9 +129,9 @@ import {
   formatGitHubIssuesScript,
   formatGitHubLinearMarkdown,
   formatJiraLinearCsv,
-  formatMilestonesIcs,
   getExportFileBaseName,
   serializeWorkspaceJson,
+  type SowConfig,
 } from './utils/exporters';
 import { encryptWorkspaceBackup } from './utils/cryptoBackup';
 import { restoreWorkspaceFromText } from './utils/backupRestore';
@@ -90,7 +142,9 @@ import {
   getShareUrlLengthStatus,
   parseApprovalReceiptHash,
   parseApproveShareHash,
+  parseQaFile,
   parseQaShareHash,
+  parseReplyFile,
   parseReplyShareHash,
   type SharedApprovePayload,
   type SharedQaPayload,
@@ -99,6 +153,7 @@ import {
   formatBriefMarkdown,
   formatQuestionsChat,
   formatQuestionsEmail,
+  formatQuestionsSlack,
 } from './utils/formatters';
 import {
   buildOcrTextFile,
@@ -185,6 +240,7 @@ function toDraftBriefObject(fields: EditableBriefField[]): DraftBrief {
 }
 
 export default function App() {
+  const { t } = useLanguage();
   const [rawText, setRawText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [fileOcrStates, setFileOcrStates] = useState<Record<string, FileOcrState>>({});
@@ -202,8 +258,25 @@ export default function App() {
   const [questions, setQuestions] = useState<EditableQuestion[]>([]);
   const [activeSpans, setActiveSpans] = useState<HighlightSpan[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'resolve' | 'boundaries' | 'map'>('risks');
+  const [rightTab, setRightTab] = useState<'all' | 'risks' | 'brief' | 'questions' | 'boundaries' | 'map' | 'timeline'>('risks');
+  const [boundariesSubView, setBoundariesSubView] = useState<'diff' | 'resolve'>('diff');
+  const [timelineConfig, setTimelineConfig] = useState<TimelineConfigState>(() => ({
+    startDate: getTodayIso(),
+    workdaysOnly: true,
+    bufferPercent: 15,
+    hoursPerDay: 6,
+    defaultDaysPerDeliverable: 3,
+    customDurations: {},
+    customTitles: {},
+    excludedIds: [],
+  }));
+  const [sowConfig, setSowConfig] = useState<SowConfig>(DEFAULT_SOW_CONFIG);
+  const [changeOrders, setChangeOrders] = useState<ChangeOrderRecord[]>([]);
+  const [vaultClientTags, setVaultClientTags] = useState<string[]>([]);
+  const scopeLockRef = useRef(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [exportHubOpen, setExportHubOpen] = useState(false);
+  const [timelineModalOpen, setTimelineModalOpen] = useState(false);
   const [googleDriveState, setGoogleDriveState] = useState<{
     signedIn: boolean;
     email: string | null;
@@ -257,6 +330,8 @@ export default function App() {
   const [changeOrderPrefill, setChangeOrderPrefill] = useState<{
     newRequestText: string;
     summary: string;
+    costDelta?: string;
+    timelineDelta?: string;
   } | null>(null);
   const [hashVerifierOpen, setHashVerifierOpen] = useState(false);
   const [scopeCreepOpen, setScopeCreepOpen] = useState(false);
@@ -393,19 +468,15 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  const projectTitle = useMemo(() => {
-    const raw = briefFields.find((f) => f.key === 'project_title')?.value?.trim() ?? '';
-    if (raw && raw.toLowerCase() !== 'to be confirmed') return raw;
-    if (activeSampleId) {
-      const sample = SAMPLE_MESSAGES.find((s) => s.id === activeSampleId);
-      if (sample) return sample.label;
-    }
-    const obj = briefFields.find((f) => f.key === 'objective')?.value?.trim() ?? '';
-    if (obj && obj.toLowerCase() !== 'to be confirmed') {
-      return obj.length > 48 ? `${obj.slice(0, 48).trim()}…` : obj;
-    }
-    return 'Project Scope Brief';
-  }, [briefFields, activeSampleId]);
+  const projectTitle = useMemo(
+    () => resolveProjectTitle(briefFields, activeSampleId),
+    [briefFields, activeSampleId],
+  );
+
+  const openResolveView = useCallback(() => {
+    setBoundariesSubView('resolve');
+    setRightTab('boundaries');
+  }, []);
 
   const {
     resolvedTensions,
@@ -420,9 +491,11 @@ export default function App() {
     handleAcceptField,
     handleAcceptDeliverable,
     handleRejectItem,
+    handleDismissScopeCreepAlert,
     handleAcceptAll,
   } = useResolution({
     result,
+    locked: scopeLockRef.current,
     briefFields,
     setBriefFields,
     deliverables,
@@ -431,7 +504,7 @@ export default function App() {
     setQuestions,
     maskEnabled,
     toDraftBriefObject,
-    setRightTab,
+    onOpenResolveView: openResolveView,
     setError,
     setRetryCountdown,
     showToast,
@@ -450,9 +523,62 @@ export default function App() {
     resolvedTensions,
     briefFields,
     deliverables,
+    exclusions,
     projectTitle,
     showToast,
   });
+
+  useEffect(() => {
+    scopeLockRef.current = scopeLock.locked;
+  }, [scopeLock.locked]);
+
+  const handleRecordChangeOrder = useCallback((record: ChangeOrderRecord) => {
+    setChangeOrders((prev) => [record, ...prev]);
+  }, []);
+
+  const handleResolveVagueTerm = useCallback(
+    (vt: VagueTerm, definition: string, sendToClient: boolean) => {
+      const provenance: VagueTermResolution['provenance'] = sendToClient
+        ? 'Sent to client'
+        : 'Resolved by freelancer';
+      setResolvedVagueTerms((prev) => ({
+        ...prev,
+        [vt.id]: {
+          vague_term_id: vt.id,
+          term: vt.term,
+          chosen_definition: definition,
+          provenance,
+          resolved_at: new Date().toISOString(),
+        },
+      }));
+      if (sendToClient) {
+        setQuestions((prev) => [
+          ...prev,
+          {
+            id: `q-custom-${Date.now()}`,
+            priority: 'P0',
+            question: `For "${vt.term}", can we agree on: ${definition}?`,
+            reason: `Turns subjective word "${vt.term}" into a measurable target.`,
+            risk_type: vt.risk_type,
+            selected: true,
+            inline_answer: '',
+          },
+        ]);
+        showToast(`Added "${vt.term}" clarification to Client Questions`);
+      } else {
+        showToast(`Clarified "${vt.term}" (${provenance})`);
+      }
+    },
+    [showToast],
+  );
+
+  const handleClearVagueResolution = useCallback((vagueTermId: string) => {
+    setResolvedVagueTerms((prev) => {
+      const next = { ...prev };
+      delete next[vagueTermId];
+      return next;
+    });
+  }, []);
 
   const handleAddExclusion = useCallback(
     (clause: string) => {
@@ -497,6 +623,32 @@ export default function App() {
   // Wake Render free-tier backend early on app load & inspect hash routes
   useEffect(() => {
     void pingHealth();
+    const preloadChunks = () => {
+      void loadExportHub();
+      void loadCommandPalette();
+      void loadScopeLock();
+      void loadInfo();
+      void loadScopeFlowMap();
+      void loadTimeline();
+      void loadSow();
+      void loadScopeCreep();
+      void loadChangeOrder();
+      void loadHashVerifier();
+    };
+    const idleId =
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(preloadChunks)
+        : window.setTimeout(preloadChunks, 300);
+    return () => {
+      if (typeof window.cancelIdleCallback === 'function' && typeof idleId === 'number') {
+        window.cancelIdleCallback(idleId);
+      } else {
+        window.clearTimeout(idleId as number);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const handleHash = () => {
       const h = window.location.hash;
       setSharedQaPayload(parseQaShareHash(h));
@@ -508,8 +660,11 @@ export default function App() {
 
       const receipt = parseApprovalReceiptHash(h);
       if (receipt) {
+        let applied = false;
+        let mismatch = false;
         setScopeLock((prev) => {
           if (!prev.locked) {
+            applied = true;
             return {
               ...prev,
               locked: true,
@@ -524,6 +679,7 @@ export default function App() {
             };
           }
           if (!prev.lockHash || prev.lockHash.toUpperCase() === receipt.lockHash.toUpperCase()) {
+            applied = true;
             return {
               ...prev,
               clientApproval: {
@@ -534,11 +690,19 @@ export default function App() {
               },
             };
           }
+          mismatch = true;
           return prev;
         });
-        showToast(
-          `Client ${receipt.approvedBy} signed off #${receipt.lockHash.slice(0, 8)} (receipt #${receipt.receiptHash.slice(0, 8)})`,
-        );
+        if (mismatch) {
+          showToast(
+            `Approval receipt hash mismatch (#${receipt.lockHash.slice(0, 8)} does not match current Scope Lock).`,
+            'error',
+          );
+        } else if (applied) {
+          showToast(
+            `Client ${receipt.approvedBy} signed off #${receipt.lockHash.slice(0, 8)} (receipt #${receipt.receiptHash.slice(0, 8)})`,
+          );
+        }
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
 
@@ -563,9 +727,13 @@ export default function App() {
       setDeliverables(w.deliverables);
       setQuestions(w.questions);
       setResolvedTensions(w.resolvedTensions ?? {});
+      setResolvedVagueTerms(w.resolvedVagueTerms ?? {});
       setReplyRound(w.replyRound ?? 1);
       setScopeLock(w.scopeLock ?? INITIAL_SCOPE_LOCK);
       setExclusions(w.exclusions ?? []);
+      if (w.timelineConfig) setTimelineConfig(w.timelineConfig);
+      if (w.sowConfig) setSowConfig(w.sowConfig);
+      setChangeOrders(w.changeOrders ?? []);
       setActiveSampleId(w.activeSampleId ?? null);
       setPendingDiff(null);
       setActiveSpans([]);
@@ -595,7 +763,7 @@ export default function App() {
         answerMap.has(q.id) ? { ...q, inline_answer: answerMap.get(q.id) } : q,
       ),
     );
-    setRightTab('resolve');
+    openResolveView();
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     showToast(
       `Imported ${answerMap.size} client answer${answerMap.size === 1 ? '' : 's'} — ready to verify`,
@@ -612,9 +780,13 @@ export default function App() {
         deliverables,
         questions,
         resolvedTensions,
+        resolvedVagueTerms,
         replyRound,
         scopeLock,
         exclusions,
+        timelineConfig,
+        sowConfig,
+        changeOrders,
         activeSampleId,
         updatedAt: new Date().toISOString(),
       };
@@ -626,9 +798,13 @@ export default function App() {
       deliverables,
       questions,
       resolvedTensions,
+      resolvedVagueTerms,
       replyRound,
       scopeLock,
       exclusions,
+      timelineConfig,
+      sowConfig,
+      changeOrders,
       activeSampleId,
     ],
   );
@@ -658,27 +834,31 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [retryCountdown]);
 
+  // Global Ctrl+K / Cmd+K Quick Actions & Feature Directory shortcut
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Escape clears active highlight focus when drawers/modals are closed
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !infoOpen &&
-        !lockModalOpen &&
-        !exportHubOpen &&
-        !changeOrderOpen &&
-        !scopeCreepOpen &&
-        !sowOpen &&
-        !hashVerifierOpen &&
-        !encModalOpen
-      ) {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (!infoOpen && !lockModalOpen && !exportHubOpen && !changeOrderOpen && !scopeCreepOpen && !sowOpen && !hashVerifierOpen && !encModalOpen && !timelineModalOpen) {
         setActiveSpans([]);
         setActiveCardId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [infoOpen, lockModalOpen, exportHubOpen, changeOrderOpen, scopeCreepOpen, sowOpen, hashVerifierOpen, encModalOpen]);
+  }, [infoOpen, lockModalOpen, exportHubOpen, changeOrderOpen, scopeCreepOpen, sowOpen, hashVerifierOpen, encModalOpen, timelineModalOpen]);
 
   const runAnalysis = useCallback(
     async (textToAnalyze: string, filesToUpload: File[] = files) => {
@@ -744,10 +924,12 @@ export default function App() {
           })),
         );
         setResolvedTensions({});
+        setResolvedVagueTerms({});
         setPendingDiff(null);
         setReplyRound(1);
         setScopeLock(INITIAL_SCOPE_LOCK);
         setExclusions([]);
+        setChangeOrders([]);
         setHasExported(false);
         setActiveSpans([]);
         setActiveCardId(null);
@@ -757,7 +939,7 @@ export default function App() {
         setMode('workspace');
         showToast('Brief reviewed — quotes verified word-for-word');
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (isAbortError(err)) return;
         if (err instanceof ApiError) {
           if (err.status === 429 && err.retryAfterSeconds) {
             setRetryCountdown(err.retryAfterSeconds);
@@ -901,6 +1083,24 @@ export default function App() {
     [mode, maskEnabled, rawText],
   );
 
+  const calculatedTimeline = useMemo(
+    () =>
+      calculateTimeline({
+        projectTitle,
+        timelineText: briefFields.find((f) => f.key === 'timeline')?.value ?? '',
+        deliverables,
+        startDate: timelineConfig.startDate,
+        workdaysOnly: timelineConfig.workdaysOnly,
+        bufferPercent: timelineConfig.bufferPercent,
+        hoursPerDay: timelineConfig.hoursPerDay,
+        defaultDaysPerDeliverable: timelineConfig.defaultDaysPerDeliverable,
+        customDurations: timelineConfig.customDurations,
+        customTitles: timelineConfig.customTitles,
+        excludedIds: new Set(timelineConfig.excludedIds),
+      }),
+    [projectTitle, briefFields, deliverables, timelineConfig],
+  );
+
   const exportBundle = useMemo(
     () => ({
       data: result,
@@ -911,10 +1111,12 @@ export default function App() {
       resolvedVagueTerms,
       scopeLock,
       exclusions,
+      changeOrders,
+      calculatedTimeline,
       unmaskPii: unmaskOnExport,
       piiReplacements,
     }),
-    [result, briefFields, deliverables, questions, resolvedTensions, resolvedVagueTerms, scopeLock, exclusions, unmaskOnExport, piiReplacements],
+    [result, briefFields, deliverables, questions, resolvedTensions, resolvedVagueTerms, scopeLock, exclusions, changeOrders, calculatedTimeline, unmaskOnExport, piiReplacements],
   );
 
   const getSlug = () => getExportFileBaseName(briefFields);
@@ -1046,6 +1248,28 @@ export default function App() {
   const handleImportBackupFile = useCallback(
     async (file: File) => {
       const text = await file.text();
+      const qaPayload = parseQaFile(text);
+      if (qaPayload) {
+        setSharedQaPayload(qaPayload);
+        showToast(`Opened client Q&A file (${qaPayload.questions.length} question(s))`);
+        return;
+      }
+      const replyPayload = parseReplyFile(text);
+      if (replyPayload && replyPayload.answers.length > 0) {
+        const answerMap = new Map(
+          replyPayload.answers.map((a) => [a.question_id, a.answer]),
+        );
+        setQuestions((prev) =>
+          prev.map((q) =>
+            answerMap.has(q.id) ? { ...q, inline_answer: answerMap.get(q.id) } : q,
+          ),
+        );
+        openResolveView();
+        showToast(
+          `Imported ${answerMap.size} client answer${answerMap.size === 1 ? '' : 's'} from file — ready to verify`,
+        );
+        return;
+      }
       const res = await restoreWorkspaceFromText(text);
       if (res.ok) {
         handleRestoreWorkspace(res.workspace);
@@ -1057,7 +1281,7 @@ export default function App() {
         showToast(res.error, 'error');
       }
     },
-    [handleRestoreWorkspace, showToast],
+    [handleRestoreWorkspace, openResolveView, showToast],
   );
 
   const handleResumeSnapshot = (snap: WorkspaceSnapshot) => {
@@ -1096,11 +1320,6 @@ export default function App() {
     [result, resolvedTensions],
   );
 
-  const risksAndVagueCount = useMemo(
-    () => openTensionsCount + (result ? result.vague_terms.length : 0),
-    [openTensionsCount, result],
-  );
-
   const { openQuestionsCount, resolvedQuestionsCount, selectedQuestionsCount, openP0Count } =
     useMemo(() => {
       let open = 0;
@@ -1125,9 +1344,11 @@ export default function App() {
     }, [questions]);
 
   const vagueTermsCount = useMemo(
-    () => (result ? result.vague_terms.length : 0),
-    [result],
+    () => (result ? result.vague_terms.filter((v) => !resolvedVagueTerms[v.id]).length : 0),
+    [result, resolvedVagueTerms],
   );
+
+  const risksAndVagueCount = openTensionsCount + vagueTermsCount;
 
   const currentStep: WorkspaceStep =
     mode === 'input' || !result
@@ -1136,7 +1357,7 @@ export default function App() {
         ? 5
         : rightTab === 'questions'
           ? 4
-          : rightTab === 'boundaries' || rightTab === 'resolve'
+          : rightTab === 'boundaries'
             ? 3
             : 2;
 
@@ -1217,14 +1438,16 @@ export default function App() {
         onToggleLocalHistory={handleToggleLocalHistory}
         onSaveSnapshot={handleSaveSnapshot}
         onBuildCurrentWorkspace={buildWorkspacePayload}
+        onVaultTagsChange={setVaultClientTags}
         onResumeSnapshot={handleResumeSnapshot}
         onDeleteSnapshot={handleDeleteSnapshot}
         onClearAllHistory={handleClearAllHistory}
         onImportBackup={(file) => void handleImportBackupFile(file)}
         onToggleMode={() => setMode((m) => (m === 'input' ? 'workspace' : 'input'))}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
-      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
+      <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
           {/* Deterministic fallback notice */}
           {mode === 'workspace' && result?.fallback_used && (
             <div
@@ -1311,25 +1534,27 @@ export default function App() {
           )}
 
           {mode === 'input' || !result ? (
-            <InputPane
-              rawText={rawText}
-              onChangeRaw={setRawText}
-              files={files}
-              onChangeFiles={handleFilesChange}
-              fileOcrStates={fileOcrStates}
-              activeSampleId={activeSampleId}
-              onSelectSampleId={setActiveSampleId}
-              maskEnabled={maskEnabled}
-              onToggleMask={handleToggleMask}
-              isLoading={isLoading}
-              slowLoading={slowLoading}
-              onAnalyze={() => void runAnalysis(rawText, files)}
-              onRestoreWorkspace={handleRestoreWorkspace}
-              onOpenHashVerifier={() => setHashVerifierOpen(true)}
-              onOpenScopeCreep={() => setScopeCreepOpen(true)}
-            />
+            <div key="mode-input" className="animate-view-switch">
+              <InputPane
+                rawText={rawText}
+                onChangeRaw={setRawText}
+                files={files}
+                onChangeFiles={handleFilesChange}
+                fileOcrStates={fileOcrStates}
+                activeSampleId={activeSampleId}
+                onSelectSampleId={setActiveSampleId}
+                maskEnabled={maskEnabled}
+                onToggleMask={handleToggleMask}
+                isLoading={isLoading}
+                slowLoading={slowLoading}
+                onAnalyze={() => void runAnalysis(rawText, files)}
+                onRestoreWorkspace={handleRestoreWorkspace}
+                onOpenHashVerifier={() => setHashVerifierOpen(true)}
+                onOpenScopeCreep={() => setScopeCreepOpen(true)}
+              />
+            </div>
           ) : (
-            <div className="space-y-4">
+            <div key="mode-workspace" className="animate-view-switch space-y-4">
               <AuditSummaryBar
                 projectTitle={projectTitle}
                 summary={result.audit_summary}
@@ -1339,7 +1564,10 @@ export default function App() {
                 openP0Count={openP0Count}
                 openItemsCount={openItemsList.length}
                 scopeLock={scopeLock}
-                onOpenResolve={() => setRightTab('resolve')}
+                onOpenResolve={() => {
+                  setBoundariesSubView('resolve');
+                  setRightTab('boundaries');
+                }}
                 onRequestLockScope={handleRequestLockScope}
                 onUnlockScope={() => {
                   setScopeLock(INITIAL_SCOPE_LOCK);
@@ -1412,7 +1640,7 @@ export default function App() {
                 />
 
                 {/* Left Pane */}
-                <div className="lg:col-span-5">
+                <div className="lg:col-span-4">
                   <QuoteHighlighter
                     data={result}
                     activeSpans={activeSpans}
@@ -1443,57 +1671,68 @@ export default function App() {
                 </div>
 
                 {/* Right Pane */}
-                <div className="space-y-4 lg:col-span-7">
+                <div className="space-y-4 lg:col-span-8">
                   {/* Right-pane focus tabs */}
-                  <div className="flex overflow-x-auto">
-                    <div
-                      role="tablist"
-                      aria-label="Workspace sections"
-                      className="inline-flex min-w-max items-center gap-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
-                    >
+                  <div
+                    role="tablist"
+                    aria-label="Workspace sections"
+                    className="liquid-glass flex flex-wrap items-center gap-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 p-1"
+                  >
                       {(
                         [
-                          { id: 'all', label: 'All', badge: null },
+                          { id: 'all', label: t.tabs.all, badge: null, icon: LayoutGrid },
                           {
                             id: 'risks',
-                            label: 'Risks & Proof',
+                            label: t.tabs.clarity,
                             badge: risksAndVagueCount > 0 ? String(risksAndVagueCount) : null,
+                            icon: AlertTriangle,
                           },
                           {
                             id: 'boundaries',
-                            label: 'Boundaries',
+                            label: t.tabs.boundaries,
                             badge: scopeLock.locked
                               ? 'v1'
                               : openItemsList.length > 0
                                 ? String(openItemsList.length)
                                 : null,
+                            icon: Shield,
                           },
                           {
                             id: 'questions',
-                            label: 'Questions',
+                            label: t.tabs.questions,
                             badge:
                               questions.length > 0 && openQuestionsCount === 0
                                 ? 'Done'
                                 : resolvedQuestionsCount > 0
                                   ? `${openQuestionsCount} open`
                                   : `${selectedQuestionsCount}/${questions.length}`,
+                            icon: MessageSquareQuote,
                           },
                           {
                             id: 'brief',
-                            label: 'Draft Brief',
+                            label: t.tabs.brief,
                             badge: scopeLock.locked
                               ? 'Locked'
                               : missingFieldsCount > 0
                                 ? `${missingFieldsCount} TBC`
                                 : null,
+                            icon: FileText,
                           },
                           {
                             id: 'map',
-                            label: 'Scope Map',
+                            label: t.tabs.map,
                             badge: null,
+                            icon: Network,
+                          },
+                          {
+                            id: 'timeline',
+                            label: t.tabs.timeline,
+                            badge: null,
+                            icon: CalendarClock,
                           },
                         ] as const
                       ).map((tab) => {
+                        const TabIcon = tab.icon;
                         const active = rightTab === tab.id;
                         return (
                           <button
@@ -1508,12 +1747,17 @@ export default function App() {
                                 setActiveSpans([]);
                               }
                             }}
-                            className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-xs font-medium transition ${
+                            className={`inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-150 ${
                               active
                                 ? 'bg-[var(--bg-card-hover)] text-[var(--text-primary)] shadow-sm'
-                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card)]/60 hover:text-[var(--text-primary)]'
                             }`}
                           >
+                            <TabIcon
+                              className="h-3.5 w-3.5 shrink-0 opacity-80"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
                             <span>{tab.label}</span>
                             {tab.badge && (
                               <span
@@ -1539,37 +1783,27 @@ export default function App() {
                           </button>
                         );
                       })}
-                    </div>
                   </div>
 
+                  <div key={rightTab} className="animate-view-switch space-y-4">
                   {(rightTab === 'all' || rightTab === 'risks') && (
-                    <ReviewPanel
-                      data={result}
-                      activeCardId={activeCardId}
-                      resolvedTensions={resolvedTensions}
-                      onHighlight={(spans, cardId) => {
-                        setActiveSpans(spans);
-                        setActiveCardId(cardId);
-                      }}
-                      onQuickResolveTension={handleQuickResolveTension}
-                      onAskClientTension={() => setRightTab('questions')}
-                      onAddExclusion={handleAddExclusion}
-                      onPickVagueChoice={(term, choice) => {
-                        setQuestions((prev) => [
-                          ...prev,
-                          {
-                            id: `q-custom-${Date.now()}`,
-                            priority: 'P0',
-                            question: `For "${term}", can we agree on: ${choice}?`,
-                            reason: `Turns subjective word "${term}" into a measurable target.`,
-                            risk_type: 'Scope',
-                            selected: true,
-                            inline_answer: '',
-                          },
-                        ]);
-                        showToast(`Added measurable choice for "${term}" to Client Questions`);
-                      }}
-                    />
+                    <div key={`risks-${rightTab}`} className="animate-view-switch">
+                      <ReviewPanel
+                        data={result}
+                        activeCardId={activeCardId}
+                        resolvedTensions={resolvedTensions}
+                        resolvedVagueTerms={resolvedVagueTerms}
+                        onHighlight={(spans, cardId) => {
+                          setActiveSpans(spans);
+                          setActiveCardId(cardId);
+                        }}
+                        onQuickResolveTension={handleQuickResolveTension}
+                        onAskClientTension={() => setRightTab('questions')}
+                        onAddExclusion={handleAddExclusion}
+                        onResolveVagueTerm={handleResolveVagueTerm}
+                        onClearVagueResolution={handleClearVagueResolution}
+                      />
+                    </div>
                   )}
                   {(rightTab === 'all' || rightTab === 'brief') && (
                     <DraftBriefEditor
@@ -1666,7 +1900,9 @@ export default function App() {
                         const content =
                           format === 'email'
                             ? formatQuestionsEmail(questions, tone)
-                            : formatQuestionsChat(questions, tone);
+                            : format === 'slack'
+                              ? formatQuestionsSlack(questions, tone)
+                              : formatQuestionsChat(questions, tone);
                         if (!content) return;
                         const count = questions.filter((q) => q.selected && !q.resolved).length;
                         void copyText(
@@ -1690,7 +1926,8 @@ export default function App() {
                         downloadQaFile(projectTitle, questions);
                         showToast('Downloaded .briefready-qa.json fallback');
                       }}
-                      onGoResolve={() => setRightTab('boundaries')}
+                      onImportReplyFile={(file) => void handleImportBackupFile(file)}
+                      onGoResolve={openResolveView}
                     />
                   )}
                   {rightTab === 'boundaries' && (
@@ -1706,6 +1943,7 @@ export default function App() {
                       deliverables={deliverables}
                       exclusions={exclusions}
                       questions={questions}
+                      changeOrders={changeOrders}
                       isResolving={isResolving}
                       pendingDiff={pendingDiff}
                       onRequestLockScope={handleRequestLockScope}
@@ -1713,6 +1951,7 @@ export default function App() {
                         setChangeOrderPrefill(prefill ?? null);
                         setChangeOrderOpen(true);
                       }}
+                      onRecordChangeOrder={handleRecordChangeOrder}
                       onShareQaLink={() => {
                         const url = buildQaShareUrl(projectTitle, questions);
                         void copyText(url, 'Copied client reply link (#qa=z.)');
@@ -1722,46 +1961,10 @@ export default function App() {
                       onAcceptField={handleAcceptField}
                       onAcceptDeliverable={handleAcceptDeliverable}
                       onRejectItem={handleRejectItem}
+                      onDismissScopeCreepAlert={handleDismissScopeCreepAlert}
                       onAddExclusion={handleAddExclusion}
-                      onResolveVagueTerm={(vt, definition, sendToClient) => {
-                        const provenance = sendToClient
-                          ? 'Sent to client'
-                          : 'Resolved by freelancer';
-                        setResolvedVagueTerms((prev) => ({
-                          ...prev,
-                          [vt.id]: {
-                            vague_term_id: vt.id,
-                            term: vt.term,
-                            chosen_definition: definition,
-                            provenance,
-                            resolved_at: new Date().toISOString(),
-                          },
-                        }));
-                        if (sendToClient) {
-                          setQuestions((prev) => [
-                            ...prev,
-                            {
-                              id: `q-custom-${Date.now()}`,
-                              priority: 'P0',
-                              question: `For "${vt.term}", can we agree on: ${definition}?`,
-                              reason: `Turns subjective word "${vt.term}" into a measurable target.`,
-                              risk_type: vt.risk_type,
-                              selected: true,
-                              inline_answer: '',
-                            },
-                          ]);
-                          showToast(`Added "${vt.term}" clarification to Client Questions`);
-                        } else {
-                          showToast(`Clarified "${vt.term}" (${provenance})`);
-                        }
-                      }}
-                      onClearVagueResolution={(vagueTermId) => {
-                        setResolvedVagueTerms((prev) => {
-                          const next = { ...prev };
-                          delete next[vagueTermId];
-                          return next;
-                        });
-                      }}
+                      onResolveVagueTerm={handleResolveVagueTerm}
+                      onClearVagueResolution={handleClearVagueResolution}
                       onJumpToTension={(tensionId) => {
                         setRightTab('risks');
                         setActiveCardId(tensionId);
@@ -1773,82 +1976,166 @@ export default function App() {
                       onAcceptAll={handleAcceptAll}
                       onClearDiff={() => setPendingDiff(null)}
                       onNotify={(msg) => showToast(msg)}
-                    />
-                  )}
-                  {rightTab === 'resolve' && (
-                    <ResolutionDrawer
-                      activeSampleId={activeSampleId}
-                      tensions={result?.feasibility_tensions ?? []}
-                      vagueTerms={result?.vague_terms ?? []}
-                      onAddExclusion={handleAddExclusion}
-                      resolvedTensions={resolvedTensions}
-                      resolvedVagueTerms={resolvedVagueTerms}
-                      onResolveVagueTerm={(vt, definition, sendToClient) => {
-                        const provenance = sendToClient
-                          ? 'Sent to client'
-                          : 'Resolved by freelancer';
-                        setResolvedVagueTerms((prev) => ({
-                          ...prev,
-                          [vt.id]: {
-                            vague_term_id: vt.id,
-                            term: vt.term,
-                            chosen_definition: definition,
-                            provenance,
-                            resolved_at: new Date().toISOString(),
-                          },
-                        }));
-                        if (sendToClient) {
-                          setQuestions((prev) => [
-                            ...prev,
-                            {
-                              id: `q-custom-${Date.now()}`,
-                              priority: 'P0',
-                              question: `For "${vt.term}", can we agree on: ${definition}?`,
-                              reason: `Turns subjective word "${vt.term}" into a measurable target.`,
-                              risk_type: vt.risk_type,
-                              selected: true,
-                              inline_answer: '',
-                            },
-                          ]);
-                          showToast(`Added "${vt.term}" clarification to Client Questions`);
-                        } else {
-                          showToast(`Clarified "${vt.term}" (${provenance})`);
-                        }
-                      }}
-                      onClearVagueResolution={(vagueTermId) => {
-                        setResolvedVagueTerms((prev) => {
-                          const next = { ...prev };
-                          delete next[vagueTermId];
-                          return next;
-                        });
-                      }}
-                      fields={briefFields}
-                      questions={questions}
-                      isResolving={isResolving}
-                      pendingDiff={pendingDiff}
-                      onRunResolve={(replyText) => void runResolve(replyText)}
-                      onAcceptTension={handleAcceptTension}
-                      onAcceptField={handleAcceptField}
-                      onAcceptDeliverable={handleAcceptDeliverable}
-                      onRejectItem={handleRejectItem}
-                      onAcceptAll={handleAcceptAll}
-                      onClearDiff={() => setPendingDiff(null)}
+                      subView={boundariesSubView}
+                      onChangeSubView={setBoundariesSubView}
                     />
                   )}
                   {rightTab === 'map' && (
-                    <Suspense fallback={null}>
-                      <ScopeFlowMap
-                        title={projectTitle}
-                        deliverables={deliverables}
-                        fields={briefFields}
-                        exclusions={exclusions}
-                        onHighlight={(spans, cardId) => {
-                          setActiveSpans(spans);
-                          setActiveCardId(cardId);
-                        }}
-                        onOpenResolve={() => setRightTab('boundaries')}
-                      />
-                    </Suspense>
+                    <ErrorBoundary>
+                      <Suspense fallback={null}>
+                        <div className="animate-fade-up">
+                          <ScopeFlowMap
+                            title={projectTitle}
+                            deliverables={deliverables}
+                            fields={briefFields}
+                            exclusions={exclusions}
+                            onHighlight={(spans, cardId) => {
+                              setActiveSpans(spans);
+                              setActiveCardId(cardId);
+                            }}
+                            onOpenResolve={openResolveView}
+                          />
+                        </div>
+                      </Suspense>
+                    </ErrorBoundary>
+                  )}
+                  {rightTab === 'timeline' && (
+                    <ErrorBoundary>
+                      <Suspense fallback={null}>
+                        <div className="animate-fade-up panel p-4">
+                          <TimelineCalculatorPanel
+                            projectTitle={projectTitle}
+                            timelineText={briefFields.find((f) => f.key === 'timeline')?.value ?? ''}
+                            deliverables={deliverables}
+                            config={timelineConfig}
+                            onChangeConfig={setTimelineConfig}
+                            onApplyToBrief={
+                              scopeLock.locked
+                                ? undefined
+                                : (summary) => {
+                                    handleUpdateField('timeline', summary, 'Generated by Timeline Calculator');
+                                    showToast('Applied calculated schedule to Brief Timeline');
+                                  }
+                            }
+                            onNotify={(msg) => showToast(msg)}
+                          />
+                        </div>
+                      </Suspense>
+                    </ErrorBoundary>
+                  )}
+
+                  </div>
+
+                  {/* Subtle contextual next-step bar to keep the flow effortless */}
+                  {rightTab !== 'all' && (
+                    <div className="panel animate-fade-up flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                      <span className="text-[var(--text-muted)]">
+                        {rightTab === 'risks' && t.nextStep.risks}
+                        {rightTab === 'boundaries' && t.nextStep.boundaries}
+                        {rightTab === 'questions' && t.nextStep.questions}
+                        {rightTab === 'brief' && t.nextStep.brief}
+                        {rightTab === 'map' && t.nextStep.map}
+                        {rightTab === 'timeline' && t.nextStep.timeline}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {rightTab === 'risks' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('brief')}
+                              className="btn-ghost h-[28px] px-2.5 text-[11px]"
+                            >
+                              Draft Brief
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('boundaries')}
+                              className="btn-secondary h-[28px] px-3 text-[11px]"
+                            >
+                              Next: Boundaries
+                              <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        {rightTab === 'boundaries' && (
+                          <button
+                            type="button"
+                            onClick={() => setRightTab('questions')}
+                            className="btn-secondary h-[28px] px-3 text-[11px]"
+                          >
+                            Next: Questions
+                            <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        )}
+                        {rightTab === 'questions' && (
+                          <button
+                            type="button"
+                            onClick={() => setRightTab('brief')}
+                            className="btn-secondary h-[28px] px-3 text-[11px]"
+                          >
+                            Next: Draft Brief
+                            <ArrowRight className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        )}
+                        {rightTab === 'brief' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('map')}
+                              className="btn-ghost h-[28px] px-2.5 text-[11px]"
+                            >
+                              <Network className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                              Scope Map
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('timeline')}
+                              className="btn-ghost h-[28px] px-2.5 text-[11px]"
+                            >
+                              <CalendarClock className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                              Timeline
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setExportHubOpen(true)}
+                              className="btn-primary h-[28px] px-3 text-[11px]"
+                            >
+                              <Download className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                              Export &amp; Ship
+                            </button>
+                          </>
+                        )}
+                        {rightTab === 'map' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setRightTab('timeline')}
+                              className="btn-secondary h-[28px] px-3 text-[11px]"
+                            >
+                              Timeline Calculator
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setExportHubOpen(true)}
+                              className="btn-primary h-[28px] px-3 text-[11px]"
+                            >
+                              <Download className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                              Export &amp; Ship
+                            </button>
+                          </>
+                        )}
+                        {rightTab === 'timeline' && (
+                          <button
+                            type="button"
+                            onClick={() => setExportHubOpen(true)}
+                            className="btn-primary h-[28px] px-3 text-[11px]"
+                          >
+                            <Download className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                            Export &amp; Ship
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1864,7 +2151,7 @@ export default function App() {
             onClose={() => setLockModalOpen(false)}
             onGoResolve={() => {
               setLockModalOpen(false);
-              setRightTab('resolve');
+              openResolveView();
             }}
             onConfirmLock={handleConfirmLockScope}
           />
@@ -1895,17 +2182,14 @@ export default function App() {
             hasMaskedPii={piiReplacements.length > 0}
             unmaskOnExport={unmaskOnExport}
             onToggleUnmaskOnExport={() => setUnmaskOnExport((v) => !v)}
-            readinessScore={Math.max(
-              0,
-              Math.min(
-                100,
-                100 -
-                  openTensionsCount * 12 -
-                  openP0Count * 10 -
-                  missingFieldsCount * 8 -
-                  vagueTermsCount * 4,
-              ),
-            )}
+            readinessScore={
+              computeReadinessScore({
+                openTensionsCount,
+                openP0Count,
+                missingFieldsCount,
+                openVagueTermsCount: vagueTermsCount,
+              }).score
+            }
             missingFieldsCount={missingFieldsCount}
             openTensionsCount={openTensionsCount}
             questions={questions}
@@ -1993,15 +2277,15 @@ export default function App() {
             }}
             onExportIcs={() => {
               const filename = `${getSlug()}-milestones.ics`;
-              const timelineVal = briefFields.find((f) => f.key === 'timeline')?.value ?? '';
               downloadTextFile(
-                formatMilestonesIcs(projectTitle, timelineVal, deliverables),
+                formatCalculatedTimelineIcs(projectTitle, calculatedTimeline.milestones),
                 filename,
                 'text/calendar;charset=utf-8',
               );
               setHasExported(true);
               showToast(`Downloaded ${filename}`);
             }}
+            onOpenTimelineCalculator={() => setTimelineModalOpen(true)}
             onExportJson={() => {
               const payload = buildWorkspacePayload();
               if (!payload) return;
@@ -2021,6 +2305,29 @@ export default function App() {
             }}
             onOpenHashVerifier={() => setHashVerifierOpen(true)}
             onTriggerRestore={() => globalRestoreInputRef.current?.click()}
+          />
+        </Suspense>
+      )}
+
+      {timelineModalOpen && (
+        <Suspense fallback={null}>
+          <TimelineCalculatorModal
+            open={timelineModalOpen}
+            onClose={() => setTimelineModalOpen(false)}
+            projectTitle={projectTitle}
+            timelineText={briefFields.find((f) => f.key === 'timeline')?.value ?? ''}
+            deliverables={deliverables}
+            config={timelineConfig}
+            onChangeConfig={setTimelineConfig}
+            onApplyToBrief={
+              scopeLock.locked
+                ? undefined
+                : (summary) => {
+                    handleUpdateField('timeline', summary, 'Generated by Timeline Calculator');
+                    showToast('Applied calculated schedule to Brief Timeline');
+                  }
+            }
+            onNotify={(msg) => showToast(msg)}
           />
         </Suspense>
       )}
@@ -2050,6 +2357,8 @@ export default function App() {
             fields={briefFields}
             onClose={() => setScopeCreepOpen(false)}
             onNotify={(msg) => showToast(msg)}
+            onAddExclusion={handleAddExclusion}
+            onRecordChangeOrder={handleRecordChangeOrder}
             onOpenChangeOrder={(prefill) => {
               setChangeOrderPrefill(prefill);
               setChangeOrderOpen(true);
@@ -2062,6 +2371,9 @@ export default function App() {
           <SowModal
             open={sowOpen}
             bundle={exportBundle}
+            config={sowConfig}
+            onChangeConfig={setSowConfig}
+            vaultClientTags={vaultClientTags}
             onClose={() => setSowOpen(false)}
             onExported={(msg) => {
               setHasExported(true);
@@ -2199,8 +2511,95 @@ export default function App() {
             scopeLock={scopeLock}
             initialRequestText={changeOrderPrefill?.newRequestText}
             initialSummary={changeOrderPrefill?.summary}
+            initialCostDelta={changeOrderPrefill?.costDelta}
+            initialTimelineDelta={changeOrderPrefill?.timelineDelta}
             onClose={() => setChangeOrderOpen(false)}
+            onRecordChangeOrder={handleRecordChangeOrder}
             onExported={(msg) => showToast(msg)}
+          />
+        </Suspense>
+      )}
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            open={commandPaletteOpen}
+            onClose={() => setCommandPaletteOpen(false)}
+            hasResult={result !== null}
+            isLocked={scopeLock.locked}
+            maskEnabled={maskEnabled}
+            theme={theme}
+            onSelectTab={(tab) => {
+              if (!result) return;
+              setMode('workspace');
+              setRightTab(tab);
+            }}
+            onOpenResolve={() => {
+              if (!result) return;
+              setMode('workspace');
+              setBoundariesSubView('resolve');
+              setRightTab('boundaries');
+            }}
+            onToggleLock={() => {
+              if (!result) return;
+              if (scopeLock.locked) {
+                setScopeLock(INITIAL_SCOPE_LOCK);
+                showToast('Scope unlocked for editing');
+              } else {
+                handleRequestLockScope();
+              }
+            }}
+            onOpenScopeCreep={() => setScopeCreepOpen(true)}
+            onOpenChangeOrder={() => {
+              setChangeOrderPrefill(null);
+              setChangeOrderOpen(true);
+            }}
+            onShareQaLink={() => {
+              if (!result) return;
+              const url = buildQaShareUrl(projectTitle, questions);
+              void copyText(url, 'Copied client Q&A link (#qa=z.)');
+            }}
+            onShareApproveLink={() => {
+              if (!scopeLock.locked || !scopeLock.lockHash) return;
+              const url = buildApproveShareUrl({
+                title: projectTitle,
+                lockedAt: scopeLock.lockedAt ?? new Date().toISOString(),
+                lockHash: scopeLock.lockHash,
+                fields: briefFields.map((f) => ({
+                  label: f.label,
+                  value: f.value,
+                  authorship: f.authorship,
+                })),
+                deliverables: deliverables.map((d) => ({
+                  br_id: d.br_id,
+                  item: d.item,
+                  status: d.status,
+                })),
+                exclusions,
+                assumptions: scopeLock.acknowledgedAssumptions,
+              });
+              void copyText(url, 'Copied dual-party Client Sign-Off link (#approve=z.)');
+            }}
+            onOpenHashVerifier={() => setHashVerifierOpen(true)}
+            onTriggerRestore={() => globalRestoreInputRef.current?.click()}
+            onOpenExportHub={() => setExportHubOpen(true)}
+            onExportPdf={handleExportPdf}
+            onOpenSowModal={() => setSowOpen(true)}
+            onExportAgentSpec={() => {
+              const filename = `${getSlug()}-SPEC.md`;
+              downloadTextFile(
+                formatCodingAgentSpec(exportBundle),
+                filename,
+                'text/markdown;charset=utf-8',
+              );
+              setHasExported(true);
+              showToast(`Downloaded coding-agent ${filename}`);
+            }}
+            onToggleMask={handleToggleMask}
+            onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            onOpenInfo={() => {
+              setInfoInitialTab('comparison');
+              setInfoOpen(true);
+            }}
           />
         </Suspense>
       )}

@@ -9,6 +9,8 @@ export const VOICE_LANGUAGES: VoiceLanguageOption[] = [
   { code: 'en-US', label: 'English' },
   { code: 'hi-IN', label: 'हिन्दी (Hindi)' },
   { code: 'mr-IN', label: 'मराठी (Marathi)' },
+  { code: 'kn-IN', label: 'ಕನ್ನಡ (Kannada)' },
+  { code: 'te-IN', label: 'తెలుగు (Telugu)' },
   { code: 'es-ES', label: 'Español' },
   { code: 'fr-FR', label: 'Français' },
   { code: 'de-DE', label: 'Deutsch' },
@@ -57,12 +59,18 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
   const isSupported = getRecognitionCtor() !== null;
 
   const stopListening = useCallback(() => {
-    try {
-      recRef.current?.stop();
-    } catch {
-      // ignore stop errors
-    }
+    const rec = recRef.current;
     recRef.current = null;
+    if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore stop errors
+      }
+    }
     setIsListening(false);
   }, []);
 
@@ -79,6 +87,7 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
     rec.continuous = true;
     rec.interimResults = false;
     rec.onresult = (event) => {
+      if (recRef.current !== rec) return;
       const finals: string[] = [];
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
@@ -91,6 +100,8 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
       }
     };
     rec.onerror = (ev) => {
+      if (recRef.current !== rec) return;
+      if (ev?.error === 'aborted') return;
       setError(
         ev?.error === 'not-allowed'
           ? 'Microphone permission denied.'
@@ -99,6 +110,7 @@ export function useVoiceDictation(onTranscript: (text: string) => void) {
       setIsListening(false);
     };
     rec.onend = () => {
+      if (recRef.current !== rec) return;
       setIsListening(false);
       recRef.current = null;
     };

@@ -145,3 +145,11 @@ def test_proxy_aware_rate_limit_separates_clients():
         headers={"X-Forwarded-For": "203.0.113.20"},
     )
     assert allowed.status_code == 200
+
+
+def test_analyze_upload_without_files_validates_trivial_text():
+    res = client.post(
+        "/api/analyze/upload",
+        data={"text": "hi!", "mask_pii": "true"},
+    )
+    assert res.status_code == 422

@@ -17,6 +17,7 @@ export function formatCodingAgentSpec(input: ExportBundleInput): string {
     deliverables,
     questions,
     resolvedTensions,
+    resolvedVagueTerms = {},
     scopeLock,
     exclusions = [],
     unmaskPii = false,
@@ -27,7 +28,7 @@ export function formatCodingAgentSpec(input: ExportBundleInput): string {
   const docTitle = resolveDocumentTitle(fields, maybeRestore, 'Project Specification');
 
   const statusLine = scopeLock.locked
-    ? `Scope-Locked (${scopeLock.lockedAt ?? 'Locked'}${scopeLock.lockHash ? ` · Hash ${scopeLock.lockHash}` : ''})`
+    ? `Scope-Locked (${scopeLock.lockedAt ?? 'Locked'}${scopeLock.lockHash ? ` · Hash ${scopeLock.lockHash}` : ''}${scopeLock.clientApproval ? ` · Signed by ${scopeLock.clientApproval.approvedBy} (#${scopeLock.clientApproval.receiptHash.slice(0, 8)})` : ''})`
     : 'Draft — Pending Scope Lock';
 
   const lines: string[] = [
@@ -56,6 +57,7 @@ export function formatCodingAgentSpec(input: ExportBundleInput): string {
       const ref = d.br_id || `BR-${String(idx + 1).padStart(3, '0')}`;
       lines.push(`### ${ref}: ${maybeRestore(d.item)}`);
       lines.push(`- **Type:** Deliverable`);
+      lines.push(`- **Phase:** ${d.phase ?? 'MVP'}`);
       lines.push(`- **Status:** Confirmed${d.is_builder_added ? ' (Builder-Added)' : ''}`);
       if (d.quote) {
         lines.push(
@@ -141,6 +143,16 @@ export function formatCodingAgentSpec(input: ExportBundleInput): string {
     lines.push(`- **${field.label} [${field.authorship}]:** ${maybeRestore(field.value)}`);
     if (field.builder_notes.trim()) {
       lines.push(`  - *Implementation Note:* ${maybeRestore(field.builder_notes.trim())}`);
+    }
+  }
+
+  const vagueEntries = Object.values(resolvedVagueTerms);
+  if (vagueEntries.length > 0) {
+    lines.push('', '## 5. Clarified Ambiguous Terms', '');
+    for (const vr of vagueEntries) {
+      lines.push(
+        `- **"${maybeRestore(vr.term)}"** → ${maybeRestore(vr.chosen_definition)} (${vr.provenance})`,
+      );
     }
   }
 

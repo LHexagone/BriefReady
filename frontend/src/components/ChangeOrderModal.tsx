@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileCode2, FileDown, GitCompare } from 'lucide-react';
-import type { ScopeLockState } from '../types/brief';
+import type { ChangeOrderRecord, ScopeLockState } from '../types/brief';
 import {
   downloadTextFile,
   exportChangeOrderPdf,
@@ -14,8 +14,11 @@ interface ChangeOrderModalProps {
   scopeLock: ScopeLockState;
   initialRequestText?: string;
   initialSummary?: string;
+  initialCostDelta?: string;
+  initialTimelineDelta?: string;
   onClose: () => void;
   onExported?: (msg: string) => void;
+  onRecordChangeOrder?: (record: ChangeOrderRecord) => void;
 }
 
 export function ChangeOrderModal({
@@ -24,8 +27,11 @@ export function ChangeOrderModal({
   scopeLock,
   initialRequestText,
   initialSummary,
+  initialCostDelta,
+  initialTimelineDelta,
   onClose,
   onExported,
+  onRecordChangeOrder,
 }: ChangeOrderModalProps) {
   const [newRequestText, setNewRequestText] = useState('');
   const [summary, setSummary] = useState('');
@@ -36,7 +42,9 @@ export function ChangeOrderModal({
     if (!open) return;
     if (initialRequestText !== undefined) setNewRequestText(initialRequestText);
     if (initialSummary !== undefined) setSummary(initialSummary);
-  }, [open, initialRequestText, initialSummary]);
+    if (initialCostDelta !== undefined) setCostDelta(initialCostDelta);
+    if (initialTimelineDelta !== undefined) setTimelineDelta(initialTimelineDelta);
+  }, [open, initialRequestText, initialSummary, initialCostDelta, initialTimelineDelta]);
 
   const input = {
     projectTitle,
@@ -50,6 +58,18 @@ export function ChangeOrderModal({
 
   const canExport = newRequestText.trim().length > 0;
 
+  const recordNow = () => {
+    onRecordChangeOrder?.({
+      id: `co-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      v1LockHash: input.v1LockHash,
+      newRequestText: input.newRequestText,
+      summary: input.summary,
+      costDelta: input.costDelta,
+      timelineDelta: input.timelineDelta,
+    });
+  };
+
   return (
     <ModalShell
       open={open}
@@ -62,6 +82,20 @@ export function ChangeOrderModal({
       ariaLabel="Log scope change order"
       footer={
         <>
+          {onRecordChangeOrder && (
+            <button
+              type="button"
+              disabled={!canExport}
+              onClick={() => {
+                recordNow();
+                onExported?.('Change Order logged to workspace');
+                onClose();
+              }}
+              className="btn-secondary"
+            >
+              Save to Log
+            </button>
+          )}
           <button
             type="button"
             disabled={!canExport}
@@ -71,7 +105,8 @@ export function ChangeOrderModal({
                 `change-order-${input.v1LockHash.slice(0, 8).toLowerCase()}.html`,
                 'text/html;charset=utf-8',
               );
-              onExported?.('Downloaded Change Order HTML');
+              recordNow();
+              onExported?.('Downloaded Change Order HTML & logged change');
             }}
             className="btn-secondary"
           >
@@ -83,7 +118,10 @@ export function ChangeOrderModal({
             disabled={!canExport}
             onClick={() => {
               const ok = exportChangeOrderPdf(input);
-              if (ok) onExported?.('Opened Change Order PDF print view');
+              if (ok) {
+                recordNow();
+                onExported?.('Opened Change Order PDF print view & logged change');
+              }
             }}
             className="btn-primary"
           >

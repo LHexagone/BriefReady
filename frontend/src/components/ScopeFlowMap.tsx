@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, GitFork } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type {
   EditableBriefField,
   EditableDeliverable,
@@ -72,6 +73,7 @@ export function ScopeFlowMap({
   onHighlight,
   onOpenResolve,
 }: ScopeFlowMapProps) {
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -110,19 +112,19 @@ export function ScopeFlowMap({
         <div className="flex items-center gap-2">
           <GitFork className="h-4 w-4" style={{ color: 'var(--accent-info)' }} strokeWidth={1.75} aria-hidden="true" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-            Visual Scope Flow Map
+            {t.map.heading}
           </h2>
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden items-center gap-2 text-[10px] text-[var(--text-muted)] sm:inline-flex">
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#6fa889]" /> Confirmed
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--accent-success)' }} /> Confirmed
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full border border-dashed border-[#c9ab6b]" /> TBC
+              <span className="h-2 w-2 rounded-full border border-dashed" style={{ borderColor: 'var(--accent-warning)' }} /> TBC
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#636d7e]" /> Excluded
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--text-muted)' }} /> Excluded
             </span>
           </span>
           <button
@@ -131,11 +133,11 @@ export function ScopeFlowMap({
             className="btn-secondary h-[28px] px-2.5 text-[11px]"
           >
             {copied ? (
-              <Check className="h-3 w-3 text-[#6fa889]" strokeWidth={2} />
+              <Check className="h-3 w-3" style={{ color: 'var(--accent-success)' }} strokeWidth={2} />
             ) : (
               <Copy className="h-3 w-3" strokeWidth={1.75} />
             )}
-            {copied ? 'Copied Mermaid' : 'Copy Mermaid'}
+            {copied ? t.map.copiedMermaid : t.map.copyMermaid}
           </button>
         </div>
       </div>
@@ -150,8 +152,17 @@ export function ScopeFlowMap({
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {/* Confirmed Column */}
-          <div className="space-y-2 rounded-[10px] border border-[#6fa889]/30 bg-[#6fa889]/5 p-3">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#6fa889]">
+          <div
+            className="space-y-2 rounded-[10px] border p-3"
+            style={{
+              borderColor: 'var(--border-success)',
+              backgroundColor: 'var(--tint-success)',
+            }}
+          >
+            <p
+              className="font-mono text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--accent-success)' }}
+            >
               Confirmed ({confirmed.length})
             </p>
             {confirmed.length === 0 ? (
@@ -171,14 +182,33 @@ export function ScopeFlowMap({
                       onHighlight([{ start: d.start_index!, end: d.end_index! }], d.id)
                     }
                     title={hasSpan ? 'Click to inspect verbatim source quote' : d.item}
-                    className="block w-full rounded-[8px] border border-[#6fa889]/55 bg-[#0e1015] p-2.5 text-left text-xs transition hover:border-[#6fa889] disabled:cursor-default"
+                    className="card-interactive block w-full rounded-[8px] border border-[var(--border-success)] bg-[var(--bg-panel)] p-2.5 text-left text-xs disabled:cursor-default"
                   >
-                    {d.br_id && (
-                      <span className="mb-1 inline-block rounded bg-[#6fa889]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#6fa889]">
-                        {d.br_id}
+                    <div className="mb-1 flex flex-wrap items-center gap-1">
+                      {d.br_id && (
+                        <span
+                          className="inline-block rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--tint-success)',
+                            color: 'var(--accent-success)',
+                          }}
+                        >
+                          {d.br_id}
+                        </span>
+                      )}
+                      <span
+                        className="inline-block rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold"
+                        style={{
+                          borderColor:
+                            d.phase === 'Phase 2' ? 'var(--border-warning)' : 'var(--border-info)',
+                          color:
+                            d.phase === 'Phase 2' ? 'var(--accent-warning)' : 'var(--accent-info)',
+                        }}
+                      >
+                        {d.phase ?? 'MVP'}
                       </span>
-                    )}
-                    <p className="font-medium text-[#e2e6ec]">{d.item}</p>
+                    </div>
+                    <p className="font-medium text-[var(--text-primary)]">{d.item}</p>
                     {hasSpan && (
                       <p className="mt-1 truncate text-[10px] italic text-[var(--text-muted)]">
                         &ldquo;{d.quote}&rdquo;
@@ -191,12 +221,21 @@ export function ScopeFlowMap({
           </div>
 
           {/* TBC Column */}
-          <div className="space-y-2 rounded-[10px] border border-dashed border-[#c9ab6b]/45 bg-[#c9ab6b]/5 p-3">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#c9ab6b]">
+          <div
+            className="space-y-2 rounded-[10px] border border-dashed p-3"
+            style={{
+              borderColor: 'var(--border-warning)',
+              backgroundColor: 'var(--tint-warning)',
+            }}
+          >
+            <p
+              className="font-mono text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--accent-warning)' }}
+            >
               Needs Clarification ({tbcDelivs.length + tbcFields.length})
             </p>
             {tbcDelivs.length === 0 && tbcFields.length === 0 ? (
-              <p className="text-[11px] italic text-[#6fa889]">
+              <p className="text-[11px] italic" style={{ color: 'var(--accent-success)' }}>
                 All items clarified!
               </p>
             ) : (
@@ -206,15 +245,23 @@ export function ScopeFlowMap({
                     key={d.id}
                     type="button"
                     onClick={onOpenResolve}
-                    className="block w-full rounded-[8px] border border-dashed border-[#c9ab6b]/50 bg-[#0e1015] p-2.5 text-left text-xs transition hover:border-[#c9ab6b]"
+                    className="card-interactive block w-full rounded-[8px] border border-dashed border-[var(--border-warning)] bg-[var(--bg-panel)] p-2.5 text-left text-xs"
                   >
                     {d.br_id && (
-                      <span className="mb-1 inline-block rounded bg-[#c9ab6b]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#c9ab6b]">
+                      <span
+                        className="mb-1 inline-block rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--tint-warning)',
+                          color: 'var(--accent-warning)',
+                        }}
+                      >
                         {d.br_id}
                       </span>
                     )}
-                    <p className="font-medium text-[#e2e6ec]">{d.item}</p>
-                    <p className="mt-0.5 text-[10px] text-[#c9ab6b]">Click to resolve →</p>
+                    <p className="font-medium text-[var(--text-primary)]">{d.item}</p>
+                    <p className="mt-0.5 text-[10px]" style={{ color: 'var(--accent-warning)' }}>
+                      Click to resolve →
+                    </p>
                   </button>
                 ))}
                 {tbcFields.map((f) => (
@@ -222,10 +269,12 @@ export function ScopeFlowMap({
                     key={f.key}
                     type="button"
                     onClick={onOpenResolve}
-                    className="block w-full rounded-[8px] border border-dashed border-[#c9ab6b]/40 bg-[#0e1015] p-2 text-left text-xs transition hover:border-[#c9ab6b]"
+                    className="card-interactive block w-full rounded-[8px] border border-dashed border-[var(--border-warning)] bg-[var(--bg-panel)] p-2 text-left text-xs"
                   >
                     <p className="font-medium text-[var(--text-secondary)]">{f.label}</p>
-                    <p className="text-[10px] italic text-[#c9ab6b]">To be confirmed</p>
+                    <p className="text-[10px] italic" style={{ color: 'var(--accent-warning)' }}>
+                      To be confirmed
+                    </p>
                   </button>
                 ))}
               </>
@@ -245,7 +294,7 @@ export function ScopeFlowMap({
               exclusions.map((ex, idx) => (
                 <div
                   key={`${ex}-${idx}`}
-                  className="rounded-[8px] border border-[#242834] bg-[#0e1015] p-2.5 text-xs text-[var(--text-secondary)]"
+                  className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 text-xs text-[var(--text-secondary)]"
                 >
                   <span className="font-mono text-[9px] uppercase text-[var(--text-muted)]">
                     Do Not Build

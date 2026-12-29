@@ -7,6 +7,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SAMPLE_CLIENT_REPLIES } from '../data/samples';
+import { useLanguage } from '../i18n/LanguageContext';
 import type {
   BriefFieldUpdate,
   EditableBriefField,
@@ -41,6 +42,8 @@ interface ResolutionDrawerProps {
   onAcceptField: (fu: BriefFieldUpdate) => void;
   onAcceptDeliverable: (pd: PromotedDeliverable) => void;
   onRejectItem: (kind: 'tension' | 'field' | 'deliverable', id: string) => void;
+  onDismissScopeCreepAlert?: (alertId: string) => void;
+  onOpenChangeOrder?: (prefill: { newRequestText: string; summary: string }) => void;
   onAddExclusion?: (clause: string) => void;
   onResolveVagueTerm?: (vt: VagueTerm, definition: string, sendToClient: boolean) => void;
   onClearVagueResolution?: (vagueTermId: string) => void;
@@ -65,6 +68,8 @@ export function ResolutionDrawer({
   onAcceptField,
   onAcceptDeliverable,
   onRejectItem,
+  onDismissScopeCreepAlert,
+  onOpenChangeOrder,
   onAddExclusion,
   onResolveVagueTerm,
   onClearVagueResolution,
@@ -73,7 +78,9 @@ export function ResolutionDrawer({
   onAcceptAll,
   onClearDiff,
 }: ResolutionDrawerProps) {
+  const { t } = useLanguage();
   const [replyText, setReplyText] = useState('');
+  const [showQuarantine, setShowQuarantine] = useState(false);
   const [expandedVagueId, setExpandedVagueId] = useState<string | null>(
     vagueTerms[0]?.id ?? null,
   );
@@ -104,7 +111,7 @@ export function ResolutionDrawer({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-          Resolve Open Items
+          {t.resolve.heading}
         </h2>
         <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
           {totalTracked > 0
@@ -507,19 +514,44 @@ export function ResolutionDrawer({
                           {alert.summary}
                         </span>
                       </div>
-                      {onAddExclusion && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onAddExclusion(
-                              `Deferred to Phase 2 / Out of Scope: "${alert.verified_quote.quote}"`,
-                            )
-                          }
-                          className="btn-secondary h-[24px] px-2.5 text-[11px]"
-                        >
-                          Defer to Out-of-Scope
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {onOpenChangeOrder && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenChangeOrder({
+                                newRequestText: alert.verified_quote.quote,
+                                summary: alert.summary,
+                              })
+                            }
+                            className="btn-secondary h-[24px] px-2.5 text-[11px]"
+                          >
+                            Log Change Order
+                          </button>
+                        )}
+                        {onAddExclusion && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddExclusion(
+                                `Deferred to Phase 2 / Out of Scope: "${alert.verified_quote.quote}"`,
+                              )
+                            }
+                            className="btn-secondary h-[24px] px-2.5 text-[11px]"
+                          >
+                            Defer to Out-of-Scope
+                          </button>
+                        )}
+                        {onDismissScopeCreepAlert && (
+                          <button
+                            type="button"
+                            onClick={() => onDismissScopeCreepAlert(alert.id)}
+                            className="btn-ghost h-[24px] px-2 text-[11px]"
+                          >
+                            Dismiss
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <blockquote className="rounded border-l-2 border-[#c47a78] bg-[#0e1015] px-2.5 py-1.5 text-[11px] italic text-[#e2e6ec]">
                       &ldquo;{alert.verified_quote.quote}&rdquo;
@@ -648,6 +680,55 @@ export function ResolutionDrawer({
                   </blockquote>
                 </div>
               ))}
+
+              {/* Still Open After This Reply (from backend /api/resolve) */}
+              {pendingDiff.still_open_items && pendingDiff.still_open_items.length > 0 && (
+                <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-3 text-xs">
+                  <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Still Open After This Reply ({pendingDiff.still_open_items.length})
+                  </p>
+                  <ul className="list-disc space-y-1 pl-4 text-[11px] text-[var(--text-secondary)]">
+                    {pendingDiff.still_open_items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Quarantined unverified claims from /api/resolve */}
+              {pendingDiff.filtered_claims && pendingDiff.filtered_claims.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showQuarantine}
+                    onClick={() => setShowQuarantine((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-[8px] border border-[var(--border-strong)] bg-[var(--tint-ai)] px-3 py-2 text-left text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    <span>
+                      Quarantined Unverified Claims ({pendingDiff.filtered_claims.length})
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                      {showQuarantine ? 'Hide' : 'Show'}
+                    </span>
+                  </button>
+                  {showQuarantine && (
+                    <div className="mt-1.5 space-y-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-2.5 text-xs">
+                      {pendingDiff.filtered_claims.map((fc, idx) => (
+                        <div
+                          key={`${fc.category}-${idx}`}
+                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5"
+                        >
+                          <span className="font-mono text-[10px] uppercase text-[var(--accent-ai)]">
+                            {fc.category}
+                          </span>
+                          <p className="font-medium text-[var(--text-primary)]">{fc.claim}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">{fc.reason}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
       </div>

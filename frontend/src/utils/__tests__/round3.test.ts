@@ -208,7 +208,7 @@ describe('exporters', () => {
       expect(iframeWin.print).toHaveBeenCalledTimes(1);
       expect(titleAtPrint).toBe('briefready-acme-brochure-site-brief');
 
-      vi.advanceTimersByTime(1500);
+      vi.advanceTimersByTime(60_000);
       expect(mockDocument.title).toBe('BriefReady — Project Brief Review Tool');
       expect(parentNode.removeChild).toHaveBeenCalledWith(iframeEl);
     } finally {

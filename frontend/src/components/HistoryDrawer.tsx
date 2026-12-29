@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, GitCompare, History, Lock, Plus, RotateCcw, Save, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { PersistedWorkspace, WorkspaceSnapshot } from '../types/brief';
 import {
   createEmptyVaultData,
@@ -27,6 +28,7 @@ interface HistoryDrawerProps {
   onClearAll: () => void;
   onImportBackup?: (file: File) => void;
   onBuildCurrentWorkspace?: () => PersistedWorkspace | null;
+  onVaultTagsChange?: (tags: string[]) => void;
 }
 
 const SUGGESTED_NAMES = ['Initial Review', 'After Client Reply #1', 'Scope-Locked Final'];
@@ -45,7 +47,9 @@ export function HistoryDrawer({
   onClearAll,
   onImportBackup,
   onBuildCurrentWorkspace,
+  onVaultTagsChange,
 }: HistoryDrawerProps) {
+  const { t } = useLanguage();
   const [snapName, setSnapName] = useState('Initial Review');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
@@ -60,7 +64,17 @@ export function HistoryDrawer({
 
   useEffect(() => {
     if (!open || !localHistoryEnabled) return;
-    void hasEncryptedVault().then(setVaultExists);
+    let cancelled = false;
+    void hasEncryptedVault()
+      .then((exists) => {
+        if (!cancelled) setVaultExists(exists);
+      })
+      .catch(() => {
+        if (!cancelled) setVaultExists(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, localHistoryEnabled]);
 
   const closeDiff = useCallback(() => setDiffModalOpen(false), []);
@@ -88,15 +102,15 @@ export function HistoryDrawer({
     <div
       role="dialog"
       aria-label="Local session history"
-      className="animate-fade-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl sm:top-[42px]"
+      className="animate-popover-in absolute right-0 top-[52px] z-50 flex max-h-[calc(100vh-5.5rem)] w-[400px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl sm:top-[42px]"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4" style={{ color: 'var(--accent-info)' }} strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="text-xs font-semibold text-[var(--text-primary)]">Local History</h2>
+          <h2 className="text-xs font-semibold text-[var(--text-primary)]">{t.history.title}</h2>
           <span className="rounded-full bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-            Browser only
+            {t.history.browserOnly}
           </span>
         </div>
         <button
@@ -180,14 +194,14 @@ export function HistoryDrawer({
         {/* Save snapshot */}
         {canSaveSnapshot && (
           <div className="card space-y-2 p-3">
-            <h3 className="text-[11px] font-semibold text-[#e2e6ec]">Save Snapshot</h3>
+            <h3 className="text-[11px] font-semibold text-[var(--text-primary)]">Save Snapshot</h3>
             <div className="flex flex-wrap gap-1">
               {SUGGESTED_NAMES.map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => setSnapName(n)}
-                  className="rounded-full border border-[#363c4d] bg-[#0d0f14] px-2 py-0.5 text-[10px] text-[#8b95a5] transition hover:text-[#e2e6ec]"
+                  className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
                 >
                   {n}
                 </button>
@@ -205,7 +219,7 @@ export function HistoryDrawer({
                 value={snapName}
                 onChange={(e) => setSnapName(e.target.value)}
                 placeholder="Snapshot name…"
-                className="min-w-0 flex-1 rounded-full border border-[#242834] bg-[#0d0f14] px-3 py-1 text-xs text-[#e2e6ec] placeholder:text-[#636d7e] focus:border-[#7a97bf] focus:outline-none"
+                className="input-field min-w-0 flex-1 rounded-full px-3 py-1 text-xs"
               />
               <button type="submit" className="btn-primary h-[30px] px-3 text-xs">
                 <Save className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
@@ -218,16 +232,16 @@ export function HistoryDrawer({
         {/* Snapshots list */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#636d7e]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Saved Snapshots ({snapshots.length})
             </h3>
             {snapshots.length >= 2 && (
-              <span className="text-[10px] text-[#8b95a5]">Check 2 to compare</span>
+              <span className="text-[10px] text-[var(--text-secondary)]">Check 2 to compare</span>
             )}
           </div>
 
           {snapshots.length === 0 ? (
-            <p className="rounded-[10px] border border-dashed border-[#242834] p-3.5 text-center text-[11px] text-[#636d7e]">
+            <p className="rounded-[10px] border border-dashed border-[var(--border-subtle)] p-3.5 text-center text-[11px] text-[var(--text-muted)]">
               No saved snapshots yet. Enable auto-save or save a snapshot to track revisions.
             </p>
           ) : (
@@ -245,11 +259,11 @@ export function HistoryDrawer({
                         checked={checked}
                         onChange={() => toggleCompare(snap.id)}
                         aria-label={`Select ${snap.name} for comparison`}
-                        className="h-3.5 w-3.5 shrink-0 rounded border-[#363c4d] bg-[#0e1015] accent-[#7a97bf]"
+                        className="h-3.5 w-3.5 shrink-0 rounded border-[var(--border-strong)] bg-[var(--bg-inset)] accent-[#7a97bf]"
                       />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-[#e2e6ec]">{snap.name}</p>
-                        <p className="truncate text-[10px] text-[#636d7e]">
+                        <p className="truncate font-semibold text-[var(--text-primary)]">{snap.name}</p>
+                        <p className="truncate text-[10px] text-[var(--text-muted)]">
                           {new Date(snap.createdAt).toLocaleString()}
                           {snap.workspace.scopeLock.locked ? ' · Locked' : ''}
                         </p>
@@ -274,7 +288,7 @@ export function HistoryDrawer({
                           onDeleteSnapshot(snap.id);
                         }}
                         aria-label={`Delete ${snap.name}`}
-                        className="rounded p-1 text-[#636d7e] hover:text-[#c47a78]"
+                        className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--accent-danger)]"
                       >
                         <Trash2 className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
                       </button>
@@ -288,13 +302,13 @@ export function HistoryDrawer({
 
         {/* Revision Diff Launcher */}
         {snapA && snapB && (
-          <div className="border-t border-[#242834] pt-3">
+          <div className="border-t border-[var(--border-subtle)] pt-3">
             <button
               type="button"
               onClick={() => setDiffModalOpen(true)}
               className="btn-secondary h-[32px] w-full justify-center text-xs"
             >
-              <GitCompare className="h-3.5 w-3.5 text-[#7a97bf]" strokeWidth={1.75} aria-hidden="true" />
+              <GitCompare className="h-3.5 w-3.5" style={{ color: 'var(--accent-info)' }} strokeWidth={1.75} aria-hidden="true" />
               Compare Selected (2)
             </button>
           </div>
@@ -330,12 +344,14 @@ export function HistoryDrawer({
                       const loaded = await loadEncryptedVault(pw);
                       setVaultData(loaded);
                       setVaultPassphrase(pw);
+                      onVaultTagsChange?.(loaded.clientTags);
                     } else {
                       const empty = createEmptyVaultData();
                       await saveEncryptedVault(empty, pw);
                       setVaultExists(true);
                       setVaultData(empty);
                       setVaultPassphrase(pw);
+                      onVaultTagsChange?.([]);
                     }
                     setVaultInput('');
                   } catch (err) {
@@ -396,6 +412,7 @@ export function HistoryDrawer({
                           const next = { ...vaultData, clientTags: [...vaultData.clientTags, tag] };
                           await saveEncryptedVault(next, vaultPassphrase);
                           setVaultData(next);
+                          onVaultTagsChange?.(next.clientTags);
                         }}
                         className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent-info)] disabled:opacity-40"
                       >
@@ -423,6 +440,7 @@ export function HistoryDrawer({
                             };
                             await saveEncryptedVault(next, vaultPassphrase);
                             setVaultData(next);
+                            onVaultTagsChange?.(next.clientTags);
                           }}
                           className="text-[var(--text-muted)] hover:text-[var(--accent-danger)]"
                         >
@@ -441,6 +459,7 @@ export function HistoryDrawer({
                     const next = { ...vaultData, clientTags: [...vaultData.clientTags, trimmed] };
                     await saveEncryptedVault(next, vaultPassphrase);
                     setVaultData(next);
+                    onVaultTagsChange?.(next.clientTags);
                     setNewTag('');
                   }}
                   className="flex gap-1.5"
@@ -464,14 +483,19 @@ export function HistoryDrawer({
                       const ws = onBuildCurrentWorkspace();
                       if (!ws) return;
                       const snap: WorkspaceSnapshot = {
-                        id: `vault-${Date.now()}`,
+                        id: `vault-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`,
                         name: snapName.trim() || 'Vault Snapshot',
                         createdAt: new Date().toISOString(),
                         workspace: ws,
                       };
                       const next = { ...vaultData, snapshots: [snap, ...vaultData.snapshots].slice(0, 20) };
-                      await saveEncryptedVault(next, vaultPassphrase);
-                      setVaultData(next);
+                      try {
+                        await saveEncryptedVault(next, vaultPassphrase);
+                        setVaultData(next);
+                        setVaultError(null);
+                      } catch (err) {
+                        setVaultError(err instanceof Error ? err.message : 'Could not save snapshot to vault.');
+                      }
                     }}
                     className="btn-secondary h-[26px] w-full justify-center text-[10px]"
                   >
@@ -480,12 +504,63 @@ export function HistoryDrawer({
                   </button>
                 )}
 
+                {vaultData.snapshots.length > 0 && (
+                  <ul className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
+                    {vaultData.snapshots.map((snap) => (
+                      <li
+                        key={snap.id}
+                        className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-[var(--text-primary)]">{snap.name}</p>
+                          <p className="font-mono text-[9px] text-[var(--text-muted)]">
+                            {new Date(snap.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onResumeSnapshot(snap)}
+                            className="font-medium text-[var(--accent-info)] hover:underline"
+                          >
+                            Resume
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const next = {
+                                ...vaultData,
+                                snapshots: vaultData.snapshots.filter((s) => s.id !== snap.id),
+                              };
+                              try {
+                                await saveEncryptedVault(next, vaultPassphrase);
+                                setVaultData(next);
+                                setVaultError(null);
+                              } catch (err) {
+                                setVaultError(err instanceof Error ? err.message : 'Could not remove snapshot.');
+                              }
+                            }}
+                            className="text-[var(--text-muted)] hover:text-[var(--accent-danger)]"
+                            aria-label={`Delete vault snapshot ${snap.name}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
                   <button
                     type="button"
                     onClick={async () => {
-                      const raw = await exportRawEncryptedVault();
-                      if (raw) downloadTextFile(raw, 'briefready-vault.enc', 'application/json');
+                      try {
+                        const raw = await exportRawEncryptedVault();
+                        if (raw) downloadTextFile(raw, 'briefready-vault.enc', 'application/json');
+                      } catch (err) {
+                        setVaultError(err instanceof Error ? err.message : 'Could not export vault.');
+                      }
                     }}
                     className="inline-flex items-center gap-1 text-[10px] text-[var(--accent-info)] hover:underline"
                   >
@@ -506,10 +581,15 @@ export function HistoryDrawer({
                     <button
                       type="button"
                       onClick={async () => {
-                        await wipeEncryptedVault();
-                        setVaultExists(false);
-                        setVaultData(null);
-                        setVaultPassphrase('');
+                        try {
+                          await wipeEncryptedVault();
+                          setVaultExists(false);
+                          setVaultData(null);
+                          setVaultPassphrase('');
+                          setVaultError(null);
+                        } catch (err) {
+                          setVaultError(err instanceof Error ? err.message : 'Could not wipe vault.');
+                        }
                       }}
                       className="text-[10px] text-[var(--accent-danger)] hover:underline"
                     >

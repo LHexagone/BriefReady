@@ -19,7 +19,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
       <div
         role={isError ? 'alert' : 'status'}
         aria-live={isError ? 'assertive' : 'polite'}
-        className="pointer-events-auto animate-fade-in flex max-w-full sm:max-w-md items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-medium text-[#e2e6ec] shadow-2xl"
+        className="pointer-events-auto animate-toast-in flex max-w-full sm:max-w-md items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-medium text-[var(--text-primary)] shadow-2xl"
         style={{
           backgroundColor: 'var(--bg-panel)',
           borderColor: isError ? 'var(--accent-danger)' : 'var(--border-strong)',
@@ -45,7 +45,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss notification"
-          className="ml-1 rounded-full p-0.5 text-[var(--text-muted)] hover:text-[#e2e6ec]"
+          className="ml-1 rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
         </button>

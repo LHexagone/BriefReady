@@ -1,5 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
-import { EyeOff, FileCheck2, History, Info, Moon, RotateCcw, Sun } from 'lucide-react';
+import {
+  EyeOff,
+  FileCheck2,
+  History,
+  Info,
+  Moon,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import { useLanguage } from '../i18n/LanguageContext';
 import { LOCALE_OPTIONS } from '../i18n/translations';
@@ -30,7 +40,9 @@ interface HeaderProps {
   onClearAllHistory: () => void;
   onImportBackup?: (file: File) => void;
   onBuildCurrentWorkspace?: () => PersistedWorkspace | null;
+  onVaultTagsChange?: (tags: string[]) => void;
   onToggleMode: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export function Header({
@@ -56,73 +68,71 @@ export function Header({
   onClearAllHistory,
   onImportBackup,
   onBuildCurrentWorkspace,
+  onVaultTagsChange,
   onToggleMode,
+  onOpenCommandPalette,
 }: HeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
+  const prefsRef = useRef<HTMLDivElement | null>(null);
   const { locale, setLocale, t } = useLanguage();
 
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  const closePrefs = useCallback(() => setPrefsOpen(false), []);
   useDismissiblePopover(historyOpen, historyRef, closeHistory);
+  useDismissiblePopover(prefsOpen, prefsRef, closePrefs);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-3 sm:px-5 lg:px-6">
+    <header className="liquid-glass sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-header)]">
+      <div className="mx-auto max-w-[1440px] px-3 sm:px-5 lg:px-6">
         <div className="relative flex h-[56px] items-center justify-between gap-3">
           {/* Left: Brand mark */}
           <button
             type="button"
             onClick={() => onSelectStep(1)}
-            className="flex shrink-0 items-center gap-2.5 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)] focus-visible:outline-offset-2"
+            className="group flex shrink-0 items-center gap-2.5 rounded-lg text-left transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)] focus-visible:outline-offset-2"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm transition-colors duration-200 group-hover:border-[var(--accent-info)]">
               <FileCheck2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                BriefReady
-              </span>
-              <span className="hidden text-[11px] font-medium text-[var(--text-muted)] xl:inline">
-                Scope checker
-              </span>
-            </div>
+            <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+              BriefReady
+            </span>
           </button>
 
           {/* Center (Desktop): Interactive Stepper */}
-          <div className="hidden lg:flex lg:items-center lg:justify-center">
-            <div className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1">
+          <div className="hidden min-w-0 xl:flex xl:items-center xl:justify-center">
+            <div className="liquid-glass rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)]/80 p-1">
               <StepJourneyBar
                 currentStep={currentStep}
                 hasResult={hasResult}
                 onSelectStep={onSelectStep}
+                reviewIssuesCount={reviewIssuesCount}
+                openItemsCount={openItemsCount}
+                openP0Count={openP0Count}
                 compact
               />
             </div>
           </div>
 
-          {/* Right: Language Switcher + Privacy Toggle + Top-Bar Local History Popover + Utilities */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Compact Multilingual Switcher */}
-            <div
-              className="segmented-control hidden rounded-full p-0.5 sm:inline-flex"
-              role="group"
-              aria-label="Language"
-            >
-              {LOCALE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => setLocale(opt.code)}
-                  className={`segmented-item rounded-full px-2 py-0.5 text-[10px] ${
-                    locale === opt.code ? 'segmented-item-active' : ''
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          {/* Right: Clean, minimal controls */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Quick Actions (Ctrl+K) */}
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                aria-label="Quick actions and feature directory (Ctrl+K)"
+                title="Quick actions & all features (Ctrl+K)"
+                className="btn-secondary h-[30px] gap-1.5 px-2.5 text-[11px]"
+              >
+                <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <kbd className="kbd-hint hidden sm:inline-flex">Ctrl K</kbd>
+              </button>
+            )}
 
-            {/* Compact Privacy Shield Pill */}
+            {/* Compact Privacy Shield Toggle */}
             <button
               type="button"
               role="switch"
@@ -131,48 +141,53 @@ export function Header({
               onClick={onToggleMask}
               title={
                 maskEnabled
-                  ? 'PII masking is ON — emails, phones, names, and places are hidden locally'
-                  : 'PII masking is OFF — click to hide personal info locally'
+                  ? 'PII Mask is ON — click to show personal info'
+                  : 'PII Mask is OFF — click to hide personal info locally'
               }
-              className="inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
+              className="liquid-icon-btn inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)]"
               style={{
-                borderColor: maskEnabled ? 'rgba(111, 168, 137, 0.35)' : 'var(--border-strong)',
+                borderColor: maskEnabled ? 'var(--border-success)' : 'var(--border-strong)',
                 backgroundColor: maskEnabled ? 'var(--tint-success)' : 'var(--bg-card)',
                 color: maskEnabled ? 'var(--accent-success)' : 'var(--text-secondary)',
+                boxShadow: maskEnabled
+                  ? 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 12px rgba(118, 184, 149, 0.24)'
+                  : undefined,
               }}
             >
               <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="hidden sm:inline">{t.header.piiMask}</span>
-              <span
-                className="font-mono text-[10px] font-semibold uppercase"
-                style={{ color: maskEnabled ? 'var(--accent-success)' : 'var(--text-muted)' }}
-              >
-                {maskEnabled ? 'ON' : 'OFF'}
-              </span>
             </button>
 
-            {/* Top-Bar Local History Popover Trigger */}
+            {/* Compact Local History Trigger */}
             <div className="sm:relative" ref={historyRef}>
               <button
                 type="button"
-                onClick={() => setHistoryOpen((v) => !v)}
+                onClick={() => {
+                  setPrefsOpen(false);
+                  setHistoryOpen((v) => !v);
+                }}
                 aria-expanded={historyOpen}
                 aria-haspopup="dialog"
                 aria-label="Local session history"
                 title="Local session history (browser only)"
-                className="inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7a97bf]"
+                className={`liquid-icon-btn inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)] ${
+                  snapshots.length > 0 ? 'px-2.5 text-[11px] font-medium' : 'w-[30px]'
+                }`}
                 style={{
                   borderColor: historyOpen
                     ? 'var(--accent-info)'
                     : localHistoryEnabled
-                      ? 'rgba(122, 151, 191, 0.35)'
+                      ? 'var(--border-info)'
                       : 'var(--border-strong)',
-                  backgroundColor: historyOpen || localHistoryEnabled
-                    ? 'var(--tint-info)'
-                    : 'var(--bg-card)',
-                  color: historyOpen || localHistoryEnabled
-                    ? 'var(--text-primary)'
-                    : 'var(--text-secondary)',
+                  backgroundColor:
+                    historyOpen || localHistoryEnabled ? 'var(--tint-info)' : 'var(--bg-card)',
+                  color:
+                    historyOpen || localHistoryEnabled
+                      ? 'var(--text-primary)'
+                      : 'var(--text-secondary)',
+                  boxShadow:
+                    historyOpen || localHistoryEnabled
+                      ? 'inset 0 1px 0 rgba(255,255,255,0.14), 0 0 12px rgba(134, 167, 212, 0.24)'
+                      : undefined,
                 }}
               >
                 <History
@@ -183,25 +198,12 @@ export function Header({
                   }}
                   aria-hidden="true"
                 />
-                <span className="hidden md:inline">{t.header.history}</span>
-                {snapshots.length > 0 ? (
+                {snapshots.length > 0 && (
                   <span
-                    className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums"
-                    style={{
-                      backgroundColor: 'rgba(122, 151, 191, 0.18)',
-                      color: 'var(--accent-info)',
-                    }}
+                    className="font-mono text-[10px] font-semibold leading-none tabular-nums"
+                    style={{ color: 'var(--accent-info)' }}
                   >
                     {snapshots.length}
-                  </span>
-                ) : (
-                  <span
-                    className="font-mono text-[10px] font-semibold uppercase"
-                    style={{
-                      color: localHistoryEnabled ? 'var(--accent-info)' : 'var(--text-muted)',
-                    }}
-                  >
-                    {localHistoryEnabled ? 'ON' : 'OFF'}
                   </span>
                 )}
               </button>
@@ -219,38 +221,106 @@ export function Header({
                 onClearAll={onClearAllHistory}
                 onImportBackup={onImportBackup}
                 onBuildCurrentWorkspace={onBuildCurrentWorkspace}
+                onVaultTagsChange={onVaultTagsChange}
               />
             </div>
 
-            {/* Theme toggle */}
-            {onToggleTheme && (
+            {/* Consolidated Preferences Popover (Theme, Language, Info) */}
+            <div className="relative" ref={prefsRef}>
               <button
                 type="button"
-                onClick={onToggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-                className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
+                onClick={() => {
+                  setHistoryOpen(false);
+                  setPrefsOpen((v) => !v);
+                }}
+                aria-expanded={prefsOpen}
+                aria-haspopup="dialog"
+                aria-label="Preferences, language, theme, and help"
+                title="Preferences, language & help"
+                className="liquid-icon-btn inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)]"
+                style={{
+                  borderColor: prefsOpen ? 'var(--accent-info)' : 'var(--border-subtle)',
+                  backgroundColor: prefsOpen ? 'var(--tint-info)' : 'transparent',
+                  color: prefsOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
               >
-                {theme === 'dark' ? (
-                  <Sun className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Moon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                )}
+                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               </button>
-            )}
 
-            {/* How it works & Trust Benchmarks button */}
-            <button
-              type="button"
-              onClick={onOpenInfo}
-              aria-label="How BriefReady works and trust benchmarks"
-              title="How it works & Trust Benchmarks"
-              className="btn-ghost h-[30px] w-[30px] rounded-full p-0"
-            >
-              <Info className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+              {prefsOpen && (
+                <div
+                  role="dialog"
+                  aria-label={t.header.prefsTitle}
+                  className="liquid-glass animate-popover-in absolute right-0 top-[40px] z-50 w-72 space-y-3 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)]/90 p-3.5"
+                >
+                  {onToggleTheme && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t.header.appearance}
+                      </span>
+                      <div className="segmented-control p-0.5" role="group" aria-label={t.header.appearance}>
+                        <button
+                          type="button"
+                          onClick={() => theme !== 'dark' && onToggleTheme()}
+                          className={`segmented-item rounded-md px-2 py-1 text-[10px] ${
+                            theme === 'dark' ? 'segmented-item-active' : ''
+                          }`}
+                        >
+                          <Moon className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                          {t.header.dark}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => theme !== 'light' && onToggleTheme()}
+                          className={`segmented-item rounded-md px-2 py-1 text-[10px] ${
+                            theme === 'light' ? 'segmented-item-active' : ''
+                          }`}
+                        >
+                          <Sun className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                          {t.header.light}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-            {/* New / Back button */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                      {t.header.language}
+                    </span>
+                    <div className="segmented-control flex w-full flex-wrap gap-0.5 p-1" role="group" aria-label={t.header.language}>
+                      {LOCALE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          onClick={() => setLocale(opt.code)}
+                          className={`segmented-item rounded-md px-2 py-1 text-[10px] ${
+                            locale === opt.code ? 'segmented-item-active' : ''
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[var(--border-subtle)] pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrefsOpen(false);
+                        onOpenInfo();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
+                    >
+                      <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                      {t.header.howItWorks}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* New / Back button (only when a brief has been analyzed) */}
             {hasResult && (
               <button
                 type="button"
@@ -258,17 +328,14 @@ export function Header({
                 className="btn-secondary h-[30px] px-3 text-[11px]"
               >
                 <RotateCcw className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {isInputMode ? t.header.backToReview : t.header.newReview}
-                </span>
-                <span className="sm:hidden">{isInputMode ? 'Back' : 'New'}</span>
+                <span>{isInputMode ? t.header.backToReview : t.header.newReview}</span>
               </button>
             )}
           </div>
         </div>
 
         {/* Mobile/Tablet Stepper row */}
-        <div className="flex border-t border-[var(--border-subtle)]/70 py-1.5 lg:hidden">
+        <div className="flex border-t border-[var(--border-subtle)]/70 py-1.5 xl:hidden">
           <StepJourneyBar
             currentStep={currentStep}
             hasResult={hasResult}

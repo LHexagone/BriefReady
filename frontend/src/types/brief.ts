@@ -277,6 +277,38 @@ export interface VagueTermResolution {
   resolved_at: string;
 }
 
+export interface TimelineConfigState {
+  startDate: string;
+  workdaysOnly: boolean;
+  bufferPercent: number;
+  hoursPerDay: number;
+  defaultDaysPerDeliverable: number;
+  customDurations: Record<string, number>;
+  customTitles: Record<string, string>;
+  excludedIds: string[];
+}
+
+export interface PersistedSowConfig {
+  totalFee: number;
+  currency: 'USD' | 'INR' | 'EUR' | 'GBP';
+  depositPct: number;
+  betaPct: number;
+  handoffPct: number;
+  revisionCap: number;
+  paymentTerms: string;
+  validityDays: number;
+}
+
+export interface ChangeOrderRecord {
+  id: string;
+  createdAt: string;
+  v1LockHash: string;
+  newRequestText: string;
+  summary: string;
+  costDelta: string;
+  timelineDelta: string;
+}
+
 export interface PersistedWorkspace {
   rawText: string;
   result: AnalyzeResponse;
@@ -288,6 +320,9 @@ export interface PersistedWorkspace {
   replyRound: number;
   scopeLock: ScopeLockState;
   exclusions?: string[];
+  timelineConfig?: TimelineConfigState;
+  sowConfig?: PersistedSowConfig;
+  changeOrders?: ChangeOrderRecord[];
   activeSampleId?: string | null;
   updatedAt: string;
 }

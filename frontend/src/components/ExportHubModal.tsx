@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { EditableQuestion } from '../types/brief';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   formatQuestionsChat,
   formatQuestionsEmail,
@@ -52,6 +53,7 @@ interface ExportHubModalProps {
   onExportJiraCsv: () => void;
   onExportCsv: () => void;
   onExportIcs: () => void;
+  onOpenTimelineCalculator?: () => void;
   onExportJson: () => void;
   onExportEncryptedJson: () => void;
   onOpenHashVerifier: () => void;
@@ -94,7 +96,7 @@ function ExportActionCard({
     <button
       type="button"
       onClick={onClick}
-      className="card group flex w-full cursor-pointer items-start gap-3 p-3.5 text-left transition hover:border-[var(--accent-info)] hover:bg-[var(--bg-card-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)]"
+      className="card card-interactive group flex w-full cursor-pointer items-start gap-3 p-3.5 text-left hover:border-[var(--accent-info)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-info)]"
     >
       <div
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-inset)] transition group-hover:border-[var(--border-strong)]"
@@ -140,6 +142,7 @@ export function ExportHubModal({
   onExportJiraCsv,
   onExportCsv,
   onExportIcs,
+  onOpenTimelineCalculator,
   onExportJson,
   onExportEncryptedJson,
   onOpenHashVerifier,
@@ -154,6 +157,7 @@ export function ExportHubModal({
   onSignOutGoogleDrive,
   googleDriveState,
 }: ExportHubModalProps) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<ExportHubTab>('client');
   const [questionFormat, setQuestionFormat] = useState<'email' | 'whatsapp' | 'slack'>('whatsapp');
 
@@ -201,9 +205,9 @@ export function ExportHubModal({
       <div className="segmented-control" role="tablist" aria-label="Export categories">
         {(
           [
-            { id: 'client', label: 'Client Ready', icon: FileText },
-            { id: 'handoff', label: 'Dev & PM Handoff', icon: Code2 },
-            { id: 'archive', label: 'Archive & Verify', icon: Archive },
+            { id: 'client', label: t.export.tabClient, icon: FileText },
+            { id: 'handoff', label: t.export.tabHandoff, icon: Code2 },
+            { id: 'archive', label: t.export.tabArchive, icon: Archive },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -232,16 +236,16 @@ export function ExportHubModal({
     <ModalShell
       open={open}
       onClose={onClose}
-      title="Export & Handoff Hub"
+      title={t.export.hubTitle}
       subtitle={subtitle}
       icon={<Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
       iconTone={isLocked ? 'success' : 'info'}
       maxWidthClass="max-w-2xl"
-      ariaLabel="Export and Handoff Hub"
+      ariaLabel={t.export.hubTitle}
       headerExtra={tabBar}
       footer={
         <button type="button" onClick={onClose} className="btn-secondary">
-          Done
+          {t.export.done}
         </button>
       }
     >
@@ -303,7 +307,7 @@ export function ExportHubModal({
             </label>
           )}
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <ExportActionCard
               icon={<FileDown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
               title="Client Brief PDF"
@@ -478,7 +482,7 @@ export function ExportHubModal({
       )}
 
       {tab === 'handoff' && (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <ExportActionCard
             icon={<FileCode2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
             title="Coding-Agent SPEC.md"
@@ -529,12 +533,22 @@ export function ExportHubModal({
             accentColor="var(--accent-warning)"
             onClick={() => runAndClose(onExportIcs)}
           />
+          {onOpenTimelineCalculator && (
+            <ExportActionCard
+              icon={<Calendar className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+              title="Timeline Calculator & Google Calendar"
+              meta="OAUTH"
+              description="Calculate realistic milestone dates with buffer % and export directly to Google Calendar."
+              accentColor="var(--accent-success)"
+              onClick={() => runAndClose(onOpenTimelineCalculator)}
+            />
+          )}
         </div>
       )}
 
       {tab === 'archive' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <ExportActionCard
               icon={<FileCode2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
               title="Portable Backup"

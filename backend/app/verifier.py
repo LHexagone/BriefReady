@@ -575,37 +575,7 @@ def find_quote_span(text: str, quote: str) -> tuple[int, int] | None:
     2. Case-insensitive exact match.
     3. Whitespace & smart-quote normalized match mapped back to original offsets.
     """
-    if not quote or not quote.strip():
-        return None
-
-    candidate = quote.strip()
-
-    # 1. Exact match
-    pos = text.find(candidate)
-    if pos != -1:
-        return pos, pos + len(candidate)
-
-    # 2. Case-insensitive exact match (only when .lower() preserves lengths)
-    lower_text = text.lower()
-    lower_cand = candidate.lower()
-    if len(lower_text) == len(text) and len(lower_cand) == len(candidate):
-        pos = lower_text.find(lower_cand)
-        if pos != -1:
-            return pos, pos + len(candidate)
-
-    # 3. Normalized match with original index map
-    norm_text, index_map = _normalize_with_map(text)
-    norm_cand, _ = _normalize_with_map(candidate)
-    if not norm_cand:
-        return None
-
-    pos = norm_text.find(norm_cand)
-    if pos == -1:
-        return None
-
-    orig_start = index_map[pos]
-    orig_end = index_map[pos + len(norm_cand) - 1] + 1
-    return orig_start, orig_end
+    return _TextSearchIndex(text).find_quote(quote)
 
 
 def find_quote_span_in_segments(

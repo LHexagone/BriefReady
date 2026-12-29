@@ -15,9 +15,16 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  Upload,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { EditableQuestion, QuestionPriority } from '../types/brief';
-import { formatQuestionsChat, formatQuestionsEmail, type MessageTone } from '../utils/formatters';
+import {
+  formatQuestionsChat,
+  formatQuestionsEmail,
+  formatQuestionsSlack,
+  type MessageTone,
+} from '../utils/formatters';
 
 interface QuestionsPanelProps {
   questions: EditableQuestion[];
@@ -31,9 +38,10 @@ interface QuestionsPanelProps {
   onToggleResolved?: (id: string) => void;
   onAddQuestion: (text: string, priority: QuestionPriority) => void;
   onRemoveQuestion: (id: string) => void;
-  onCopyQuestions: (format: 'email' | 'chat', tone: MessageTone) => void;
+  onCopyQuestions: (format: 'email' | 'chat' | 'slack', tone: MessageTone) => void;
   onShareQaLink?: () => void;
   onDownloadQaFile?: () => void;
+  onImportReplyFile?: (file: File) => void;
   onGoResolve?: () => void;
 }
 
@@ -52,9 +60,11 @@ export function QuestionsPanel({
   onCopyQuestions,
   onShareQaLink,
   onDownloadQaFile,
+  onImportReplyFile,
   onGoResolve,
 }: QuestionsPanelProps) {
-  const [format, setFormat] = useState<'email' | 'chat'>('email');
+  const { t } = useLanguage();
+  const [format, setFormat] = useState<'email' | 'chat' | 'slack'>('email');
   const [tone, setTone] = useState<MessageTone>('friendly');
   const [showPreview, setShowPreview] = useState(false);
   const [showResolved, setShowResolved] = useState(true);
@@ -72,7 +82,9 @@ export function QuestionsPanel({
     () =>
       format === 'email'
         ? formatQuestionsEmail(questions, tone)
-        : formatQuestionsChat(questions, tone),
+        : format === 'slack'
+          ? formatQuestionsSlack(questions, tone)
+          : formatQuestionsChat(questions, tone),
     [format, tone, questions],
   );
 
@@ -93,7 +105,7 @@ export function QuestionsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-            Client Questions (P0 / P1)
+            {t.questions.heading}
           </h2>
           {resolvedQuestions.length > 0 && (
             <span
@@ -174,6 +186,15 @@ export function QuestionsPanel({
             >
               <MessageSquare className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
               Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setFormat('slack')}
+              className={`segmented-item px-2 py-0.5 ${
+                format === 'slack' ? 'segmented-item-active' : ''
+              }`}
+            >
+              Slack
             </button>
           </div>
 
@@ -373,7 +394,13 @@ export function QuestionsPanel({
         {showPreview && (
           <div className="rounded-[10px] border border-[#242834] bg-[#0d0f14] p-3">
             <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <span>{format === 'email' ? 'Email Preview' : 'Chat Preview'}</span>
+              <span>
+                {format === 'email'
+                  ? 'Email Preview'
+                  : format === 'slack'
+                    ? 'Slack Preview'
+                    : 'Chat Preview'}
+              </span>
               <span className="font-mono font-normal normal-case">
                 {selectedCount} question{selectedCount === 1 ? '' : 's'}
               </span>
@@ -508,7 +535,7 @@ export function QuestionsPanel({
                 className="btn-secondary h-[34px] px-3.5"
               >
                 <Copy className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                Copy ({format === 'email' ? 'Email' : 'Chat'})
+                Copy ({format === 'email' ? 'Email' : format === 'slack' ? 'Slack' : 'Chat'})
               </button>
               {onShareQaLink && (
                 <button
@@ -532,6 +559,23 @@ export function QuestionsPanel({
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   Q&amp;A File
                 </button>
+              )}
+              {onImportReplyFile && (
+                <label className="btn-secondary h-[34px] cursor-pointer px-3">
+                  <Upload className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  Import Reply
+                  <input
+                    type="file"
+                    accept=".json"
+                    className="sr-only"
+                    aria-label="Import client reply or Q&A file"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) onImportReplyFile(file);
+                    }}
+                  />
+                </label>
               )}
               <button
                 type="button"

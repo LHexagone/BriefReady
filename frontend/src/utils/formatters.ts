@@ -1,9 +1,29 @@
+import { SAMPLE_MESSAGES } from '../data/samples';
 import type {
   EditableBriefField,
   EditableDeliverable,
   EditableQuestion,
   RiskType,
 } from '../types/brief';
+
+export function resolveProjectTitle(
+  briefFields: EditableBriefField[],
+  activeSampleId?: string | null,
+): string {
+  const titleField = briefFields.find((f) => f.key === 'project_title');
+  if (titleField && titleField.value && titleField.value !== 'To be confirmed') {
+    return titleField.value;
+  }
+  if (activeSampleId) {
+    const sample = SAMPLE_MESSAGES.find((s) => s.id === activeSampleId);
+    if (sample) return sample.label;
+  }
+  const objField = briefFields.find((f) => f.key === 'objective');
+  if (objField && objField.value && objField.value !== 'To be confirmed') {
+    return objField.value.slice(0, 60);
+  }
+  return 'Project Scope Brief';
+}
 
 export type QuestionResolutionEvent =
   | {
@@ -119,16 +139,24 @@ export function resolveMatchingQuestions(
     });
   }
 
+  const openCountByRisk = new Map<string, number>();
+  for (const q of questions) {
+    if (!q.resolved) {
+      openCountByRisk.set(q.risk_type, (openCountByRisk.get(q.risk_type) ?? 0) + 1);
+    }
+  }
+
   return questions.map((q) => {
     if (q.resolved) return q;
 
     let matches = false;
     if (event.kind === 'tension') {
-      matches =
-        Boolean(event.riskType && q.risk_type === event.riskType) ||
-        questionMatchesKeywords(q, significantKeywords(event.title));
+      const kws = significantKeywords(`${event.title} ${event.summary} ${event.quote}`);
+      const isSoleOpen = Boolean(event.riskType && openCountByRisk.get(event.riskType) === 1 && q.risk_type === event.riskType);
+      matches = questionMatchesKeywords(q, kws) || isSoleOpen;
     } else if (event.kind === 'field') {
-      matches = questionMatchesField(q, event.fieldKey);
+      const kws = significantKeywords(`${event.fieldLabel} ${event.quote}`);
+      matches = questionMatchesKeywords(q, kws) || (questionMatchesField(q, event.fieldKey) && (openCountByRisk.get(q.risk_type) ?? 0) <= 1);
     } else if (event.kind === 'deliverable') {
       matches = questionMatchesKeywords(q, significantKeywords(event.item));
     }

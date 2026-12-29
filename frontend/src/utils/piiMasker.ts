@@ -87,7 +87,7 @@ const CITY_REGION_REGEX = new RegExp(
 
 // 3. Contextual location phrases: "based in Bengaluru", "located in London"
 const CONTEXT_LOCATION_REGEX =
-  /\b(based in|located in|headquartered in|offices? in|shop in|store in|live in|living in|near)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
+  /\b([Bb]ased in|[Ll]ocated in|[Hh]eadquartered in|[Oo]ffices? in|[Ss]hop in|[Ss]tore in|[Ll]ive in|[Ll]iving in|[Nn]ear)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
 
 // 1. Honorifics: "Dr. Priya Nair", "Mr. John Smith"
 const HONORIFIC_NAME_REGEX =
@@ -99,7 +99,7 @@ const GREETING_NAME_REGEX =
 
 // 3. Self-introductions & attributions: "My name is David Kim", "From: Maya Patel"
 const INTRO_NAME_REGEX =
-  /\b(My name is|I'm|I am|This is|Ask for|From:|Attn:)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
+  /\b([Mm]y name is|I['’]m|I am|This is|Ask for|From:|Attn:)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/g;
 
 // 4. Sign-off / signature names on the line following "Thanks,", "Best,", "Regards,", etc.
 const SIGNOFF_NAME_REGEX =

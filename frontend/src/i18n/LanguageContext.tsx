@@ -17,7 +17,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<AppLocale>(() => {
     try {
       const saved = localStorage.getItem('briefready_locale');
-      if (saved === 'en' || saved === 'hi' || saved === 'mr') return saved;
+      if (
+        saved === 'en' ||
+        saved === 'hi' ||
+        saved === 'mr' ||
+        saved === 'kn' ||
+        saved === 'te'
+      ) {
+        return saved;
+      }
     } catch {
       // ignore storage errors
     }
@@ -25,6 +33,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    document.documentElement.lang = locale;
     try {
       localStorage.setItem('briefready_locale', locale);
     } catch {
