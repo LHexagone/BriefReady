@@ -328,7 +328,7 @@ export function TimelineCalculatorPanel({
       </div>
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="stagger-children grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2">
           <p className="text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
             Estimated Launch
@@ -508,7 +508,7 @@ export function TimelineCalculatorPanel({
                 {m.included && (
                   <div className="relative mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-card)]">
                     <div
-                      className="absolute top-0 bottom-0 rounded-full transition-all"
+                      className="absolute top-0 bottom-0 rounded-full transition-all duration-500 ease-out"
                       style={{
                         left: `${leftPct}%`,
                         width: `${widthPct}%`,

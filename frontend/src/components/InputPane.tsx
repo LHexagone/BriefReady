@@ -14,11 +14,13 @@ import {
   Mic,
   MicOff,
   Network,
+  PlayCircle,
   Quote,
   ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
+import { VisualWalkthroughModal } from './VisualWalkthroughModal';
 import { SAMPLE_MESSAGES, type SampleCategory } from '../data/samples';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -133,6 +135,7 @@ export function InputPane({
   const [showSamplePreview, setShowSamplePreview] = useState(false);
   const [previewLightMode, setPreviewLightMode] = useState(false);
   const [samplePickerOpen, setSamplePickerOpen] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [sampleCategory, setSampleCategory] = useState<'all' | SampleCategory>('all');
   const samplePickerRef = useRef<HTMLDivElement | null>(null);
   const voice = useVoiceDictation((transcript) => {
@@ -277,8 +280,26 @@ export function InputPane({
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]">
           {t.input.heroSubtitle}{' '}
           <span className="font-medium text-[var(--text-primary)]">{t.input.tbcHighlight}</span>.
+          <button
+            type="button"
+            onClick={() => setWalkthroughOpen(true)}
+            className="ml-2 inline-flex items-center gap-1 align-baseline text-xs font-medium text-[var(--accent-info)] underline-offset-4 transition hover:underline"
+          >
+            <PlayCircle className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            {t.input.seeHowItWorks}
+            <ArrowRight className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          </button>
         </p>
       </div>
+
+      <VisualWalkthroughModal
+        open={walkthroughOpen}
+        onClose={() => setWalkthroughOpen(false)}
+        onTrySample={() => {
+          const first = featuredSamples[0] ?? SAMPLE_MESSAGES[0];
+          if (first) selectSample(first.id, first.text);
+        }}
+      />
 
       {/* Unified Composer Card with Whole-Card Drag & Drop */}
       <div

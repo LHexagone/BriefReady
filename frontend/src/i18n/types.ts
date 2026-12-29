@@ -47,6 +47,7 @@ export interface AppStrings {
     heroTitle: string;
     heroSubtitle: string;
     tbcHighlight: string;
+    seeHowItWorks: string;
     multiThread: string;
     trySample: string;
     browseAll: string;

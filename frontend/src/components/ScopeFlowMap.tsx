@@ -150,7 +150,7 @@ export function ScopeFlowMap({
           <p className="text-sm font-semibold text-[var(--text-primary)]">{title}</p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="stagger-children grid grid-cols-1 gap-3 md:grid-cols-3">
           {/* Confirmed Column */}
           <div
             className="space-y-2 rounded-[10px] border p-3"

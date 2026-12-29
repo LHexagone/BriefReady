@@ -197,7 +197,7 @@ export function DraftBriefEditor({
 
       {/* Mode 1: Edit */}
       {viewMode === 'edit' && (
-        <div className="divide-y divide-[var(--border-subtle)]">
+        <div key="edit" className="animate-view-switch divide-y divide-[var(--border-subtle)]">
           {fields.map((field) => {
             const cardId = `brief-${field.key}`;
             const isSelected = activeCardId === cardId;
@@ -321,7 +321,7 @@ export function DraftBriefEditor({
                     </div>
 
                     {openHistoryKey === field.key && history.length > 0 && (
-                      <div className="rounded-[6px] border border-[#242834] bg-[#0e1015] p-2 text-[10px] text-[var(--text-secondary)]">
+                      <div className="animate-fade-up rounded-[6px] border border-[#242834] bg-[#0e1015] p-2 text-[10px] text-[var(--text-secondary)]">
                         <p className="mb-1 font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           Change History
                         </p>
@@ -579,7 +579,7 @@ export function DraftBriefEditor({
 
       {/* Mode 2: Markdown */}
       {viewMode === 'markdown' && (
-        <div className="bg-[var(--bg-inset)] p-4">
+        <div key="markdown" className="animate-view-switch bg-[var(--bg-inset)] p-4">
           <div className="mb-2 flex items-center justify-between">
             <span className="font-mono text-[11px] text-[var(--text-muted)]">project-brief.md</span>
             <button type="button" onClick={onCopyMarkdown} className="btn-secondary h-[26px]">
@@ -598,7 +598,7 @@ export function DraftBriefEditor({
 
       {/* Mode 3: Preview */}
       {viewMode === 'preview' && (
-        <div className="space-y-4 p-4">
+        <div key="preview" className="animate-view-switch space-y-4 p-4">
           <dl className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
             {fields.map((f) => (
               <div key={f.key} className="card space-y-1 p-3">

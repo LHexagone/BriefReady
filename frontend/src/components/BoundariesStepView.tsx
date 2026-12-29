@@ -181,6 +181,7 @@ export function BoundariesStepView({
         </div>
       </div>
 
+      <div key={subView} className="animate-view-switch space-y-4">
       {subView === 'resolve' ? (
         <ResolutionDrawer
           activeSampleId={activeSampleId}
@@ -365,6 +366,7 @@ export function BoundariesStepView({
           </div>
         </>
       )}
+      </div>
     </div>
   );
 }

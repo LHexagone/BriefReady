@@ -67,7 +67,7 @@ export function StepJourneyBar({
                 }}
               >
                 {isDone ? (
-                  <Check className="h-2.5 w-2.5" strokeWidth={2.75} aria-hidden="true" />
+                  <Check className="animate-pill-in h-2.5 w-2.5" strokeWidth={2.75} aria-hidden="true" />
                 ) : (
                   step.id
                 )}
@@ -111,7 +111,7 @@ export function StepJourneyBar({
 
           const chipClass = `inline-flex items-center gap-1.5 rounded-full border ${
             compact ? 'px-2.5 py-1' : 'px-3 py-1'
-          } transition-all duration-150 ${
+          } transition-all duration-300 ${
             canClick ? 'cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]' : 'cursor-default'
           }`;
 

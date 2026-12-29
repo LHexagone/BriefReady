@@ -250,7 +250,7 @@ export function ExportHubModal({
       }
     >
       {tab === 'client' && (
-        <div className="space-y-3">
+        <div key="client" className="animate-view-switch space-y-3">
           {readinessScore !== undefined && readinessScore < 70 && (
             <div
               role="status"
@@ -482,7 +482,7 @@ export function ExportHubModal({
       )}
 
       {tab === 'handoff' && (
-        <div className="stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div key="handoff" className="animate-view-switch stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <ExportActionCard
             icon={<FileCode2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
             title="Coding-Agent SPEC.md"
@@ -547,7 +547,7 @@ export function ExportHubModal({
       )}
 
       {tab === 'archive' && (
-        <div className="space-y-3">
+        <div key="archive" className="animate-view-switch space-y-3">
           <div className="stagger-children grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <ExportActionCard
               icon={<FileCode2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}

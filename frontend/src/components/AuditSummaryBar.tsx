@@ -197,7 +197,7 @@ export function AuditSummaryBar({
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringDashOffset}
-                className="transition-all duration-500"
+                className="transition-all duration-700 ease-out"
               />
             </svg>
             <span
@@ -252,7 +252,7 @@ export function AuditSummaryBar({
             </h1>
             {scopeLock.locked && (
               <span
-                className="inline-flex h-[20px] items-center gap-1 rounded-full border px-2 text-[10px] font-semibold"
+                className="animate-pill-in inline-flex h-[20px] items-center gap-1 rounded-full border px-2 text-[10px] font-semibold"
                 style={{
                   borderColor: 'var(--border-success)',
                   backgroundColor: 'var(--tint-success)',

@@ -392,7 +392,7 @@ export function QuestionsPanel({
         )}
 
         {showPreview && (
-          <div className="rounded-[10px] border border-[#242834] bg-[#0d0f14] p-3">
+          <div className="animate-fade-up rounded-[10px] border border-[#242834] bg-[#0d0f14] p-3">
             <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <span>
                 {format === 'email'
@@ -442,7 +442,7 @@ export function QuestionsPanel({
             </button>
 
             {showResolved && (
-              <div className="mt-2 space-y-2">
+              <div className="animate-fade-up mt-2 space-y-2">
                 {resolvedQuestions.map((q) => (
                   <div
                     key={q.id}

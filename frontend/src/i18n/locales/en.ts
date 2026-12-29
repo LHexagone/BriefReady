@@ -47,6 +47,7 @@ export const en: AppStrings = {
     heroTitle: 'Turn messy client threads into verified briefs',
     heroSubtitle: 'Extract verbatim quotes, catch vague wording or contradictions, and draft follow-up questions — anything unstated stays',
     tbcHighlight: 'To be confirmed',
+    seeHowItWorks: 'See how it works',
     multiThread: 'Multi-Message Thread',
     trySample: 'Try a sample:',
     browseAll: 'Browse all',

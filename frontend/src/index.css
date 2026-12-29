@@ -257,21 +257,60 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 28px rgba(15, 23, 42, 0.08);
   }
 
+  button:not(:disabled):not(.card-interactive):not([data-no-magnetic]),
+  a.btn-primary,
+  a.btn-secondary,
+  label.btn-secondary {
+    translate: var(--mx, 0px) var(--my, 0px);
+    transition-property: translate, transform, background-color, border-color, box-shadow, color, opacity;
+    transition-duration: 380ms, 240ms, 180ms, 180ms, 220ms, 180ms, 180ms;
+    transition-timing-function: var(--ease-spring), var(--ease-spring), ease, ease, var(--ease-liquid), ease, ease;
+  }
+
+  button[data-magnetic-active="true"],
+  a[data-magnetic-active="true"],
+  label[data-magnetic-active="true"] {
+    transition-duration: 120ms, 240ms, 180ms, 180ms, 220ms, 180ms, 180ms;
+    transition-timing-function: var(--ease-tactile), var(--ease-spring), ease, ease, var(--ease-liquid), ease, ease;
+  }
+
   .liquid-icon-btn {
+    translate: var(--mx, 0px) var(--my, 0px);
     transition:
-      transform 320ms var(--ease-spring),
+      translate 380ms var(--ease-spring),
+      transform 240ms var(--ease-spring),
       background-color 220ms ease,
       border-color 220ms ease,
       box-shadow 260ms var(--ease-liquid),
       color 200ms ease;
   }
 
+  .btn-secondary[data-magnetic-active="true"],
+  .btn-ghost[data-magnetic-active="true"],
+  .liquid-icon-btn[data-magnetic-active="true"] {
+    background-image: radial-gradient(
+      64px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(255, 255, 255, 0.05),
+      transparent 72%
+    );
+  }
+
+  [data-theme="light"] .btn-secondary[data-magnetic-active="true"],
+  [data-theme="light"] .btn-ghost[data-magnetic-active="true"],
+  [data-theme="light"] .liquid-icon-btn[data-magnetic-active="true"] {
+    background-image: radial-gradient(
+      64px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(15, 23, 42, 0.03),
+      transparent 72%
+    );
+  }
+
   .liquid-icon-btn:hover:not(:disabled) {
-    transform: scale(1.07);
+    transform: scale(1.015);
   }
 
   .liquid-icon-btn:active:not(:disabled) {
-    transform: scale(0.92);
+    transform: scale(0.98);
   }
 
   .card-interactive {
@@ -395,9 +434,11 @@
     white-space: nowrap;
     border: 1px solid transparent;
     cursor: pointer;
+    translate: var(--mx, 0px) var(--my, 0px);
     transition:
-      opacity 180ms ease,
+      translate 420ms var(--ease-spring),
       transform 280ms var(--ease-spring),
+      opacity 180ms ease,
       background-color 180ms ease,
       box-shadow 240ms var(--ease-liquid);
   }
@@ -418,12 +459,12 @@
 
   .btn-primary:hover:not(:disabled) {
     background-color: var(--btn-primary-hover);
-    transform: translateY(-1.5px) scale(1.015);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    transform: scale(1.005);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   }
 
   .btn-primary:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: scale(0.985);
   }
 
   .btn-primary:focus-visible {
@@ -452,7 +493,8 @@
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+    translate: var(--mx, 0px) var(--my, 0px);
+    transition: translate 420ms var(--ease-spring), transform 260ms var(--ease-spring), border-color 150ms ease, color 150ms ease, background-color 150ms ease;
   }
 
   .btn-secondary:hover:not(:disabled) {
@@ -491,7 +533,8 @@
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease;
+    translate: var(--mx, 0px) var(--my, 0px);
+    transition: translate 420ms var(--ease-spring), transform 260ms var(--ease-spring), background-color 150ms ease, color 150ms ease;
   }
 
   .btn-ghost:hover:not(:disabled) {
@@ -707,6 +750,7 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    translate: none !important;
     scroll-behavior: auto !important;
   }
 }

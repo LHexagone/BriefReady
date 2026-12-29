@@ -117,6 +117,7 @@ import {
   getTodayIso,
 } from './utils/timelineCalculator';
 import { resolveProjectTitle } from './utils/formatters';
+import { initMagneticButtons } from './utils/magneticButtons';
 import {
   DEFAULT_SOW_CONFIG,
   downloadTextFile,
@@ -621,6 +622,8 @@ export default function App() {
   );
 
   // Wake Render free-tier backend early on app load & inspect hash routes
+  useEffect(() => initMagneticButtons(), []);
+
   useEffect(() => {
     void pingHealth();
     const preloadChunks = () => {
